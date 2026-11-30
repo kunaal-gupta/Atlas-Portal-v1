@@ -6,6 +6,7 @@ export type CityRow = Record<string, string | number | null>;
 export type CityResult = {
   source_url: string;
   year?: string | null;
+  imported_at?: string | null;
   totals?: CityRow;
   neighbourhoods?: CityRow[];
   months?: CityRow[];

@@ -12,7 +12,7 @@ const currency = new Intl.NumberFormat('en-CA', { style: 'currency', currency: '
 const number = new Intl.NumberFormat('en-CA');
 const card = 'home-panel min-w-0';
 const fields: Record<string, string> = {
-  suite: 'Unit', neighbourhood: 'Neighbourhood', value: 'Municipal assessment',
+  suite: 'Unit', account_number: 'Assessment account', tax_class: 'Tax class', garage: 'Garage', neighbourhood: 'Neighbourhood', value: 'Municipal assessment',
   year: 'Assessment year', assessment_class: 'Assessment class', lot_area: 'Lot area (as reported)',
   building_type: 'Building type', built_year: 'Year built', object_type: 'Parcel type', status: 'Status',
   job_number: 'Job number', permit_type: 'Permit type', description: 'Description', issued: 'Permit issued',
@@ -102,6 +102,9 @@ export default function CityIntelligencePage() {
         <h2 id="city-assessments-heading" className="home-section-title">Residential assessments</h2>
         {assessment === undefined ? <p role="status">Loading assessments…</p> : !assessment ? <p className="text-sm text-slate-500">City assessment data is unavailable.</p> : <>
           <p className="text-sm text-slate-500">{assessment.year ? `Assessment year ${assessment.year}` : 'The dataset does not identify the assessment year.'} Municipal assessments differ from sale prices.</p>
+          {assessment.imported_at && <p className="text-xs text-slate-500 dark:text-slate-400">
+            Last synced {new Intl.DateTimeFormat('en-CA', { dateStyle: 'medium', timeZone: 'America/Edmonton' }).format(new Date(assessment.imported_at))}
+          </p>}
           <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800">
             <div><dt className="text-xs">Assessment records</dt><dd className="text-base font-semibold">{formatted(assessment.totals?.records)}</dd></div>
             <div><dt className="text-xs">Average assessed value</dt><dd className="text-base font-semibold">{formatted(assessment.totals?.average_assessment, true)}</dd></div>

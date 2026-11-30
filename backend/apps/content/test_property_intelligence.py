@@ -220,6 +220,30 @@ class PropertyIntelligenceTests(TestCase):
         self.assertNotIn("Private test address", str(result))
         self.assertEqual(result["assessments"], {"available": True, "average": 450000.0, "count": 2})
 
+    @patch("apps.content.city_data.fetch_json")
+    def test_city_assessment_views_use_published_snapshot_and_coverage(self, fetch):
+        record = self.seed("assessments", address="42 Main Street NW", address_key="42 MAIN STREET NW")
+        source = DATASETS["assessments"]
+        source.source_table.objects.create(
+            atlas_record=record, city_neighbourhood="Windermere", mill_class_1="Residential",
+            account_number="00123", assessed_value=450000,
+        )
+        staged = source.table.objects.create(generation=uuid4(), source_id="staged")
+        source.source_table.objects.create(atlas_record=staged, mill_class_1="Residential", assessed_value=900000)
+        MunicipalSnapshot.objects.filter(dataset="assessments").update(metadata={
+            "description": "This dataset is effective from 2025-01-01 to 2025-12-31.",
+            "rowsUpdatedAt": 1795410000,
+        })
+        self.client.force_authenticate(self.user)
+        root = "/api/city-data/assessment/"
+        summary = self.client.get(root + "summary/").json()
+        self.assertEqual(summary["year"], "2025")
+        self.assertEqual(summary["totals"], {"records": 1, "average_assessment": 450000.0})
+        self.assertEqual(self.client.get(root + "lookup/", {"address": "42 Main St"}).json()["records"][0]["account_number"], "00123")
+        self.assertEqual(self.client.get(root + "map/").json()["points"][0]["value"], 450000)
+        self.assertFalse(self.client.get(root + "map/", {"min_value": "500000"}).json()["points"])
+        fetch.assert_not_called()
+
     def test_address_context_pairs_published_parcels_and_secondary_suites(self):
         parcel = self.seed("parcels", address="42 Main Street NW", address_key="42 MAIN STREET NW")
         suite = self.seed("suites", address="42 Main Street NW", address_key="42 MAIN STREET NW")

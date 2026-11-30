@@ -106,17 +106,7 @@ def schema(dataset):
     )
     mapping["numeric_year"] = columns.get(mapping["year"]) in NUMBER_TYPES
     mapping["numeric_address"] = columns.get(mapping["number"]) in NUMBER_TYPES
-    custom_fields = (metadata.get("metadata") or {}).get("custom_fields") or {}
-    coverage = next((
-        str(value) for section in custom_fields.values() if isinstance(section, dict)
-        for label, value in section.items() if label.casefold() == "period of coverage"
-    ), "")
-    dates = re.search(r"\b(\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})\b", coverage, re.IGNORECASE)
-    if not dates:
-        dates = re.search(r"\beffective from (\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})\b",
-                          str(metadata.get("description") or ""), re.IGNORECASE)
-    mapping["coverage_year"] = dates[1][:4] if dates and dates[1][:4] == dates[2][:4] else None
-    mapping["coverage"] = list(dates.groups()) if dates else None
+    mapping.update(assessment_coverage(metadata))
     cache.set(key, mapping, 86400)
     return mapping
 
@@ -128,6 +118,22 @@ def require(mapping, *names):
 
 def quoted(value):
     return "'" + value.replace("'", "''") + "'"
+
+
+def assessment_coverage(metadata):
+    custom_fields = (metadata.get("metadata") or {}).get("custom_fields") or {}
+    coverage = next((
+        str(value) for section in custom_fields.values() if isinstance(section, dict)
+        for label, value in section.items() if label.casefold() == "period of coverage"
+    ), "")
+    dates = re.search(r"\b(\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})\b", coverage, re.IGNORECASE)
+    if not dates:
+        dates = re.search(r"\beffective from (\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})\b",
+                          str(metadata.get("description") or ""), re.IGNORECASE)
+    return {
+        "coverage_year": dates[1][:4] if dates and dates[1][:4] == dates[2][:4] else None,
+        "coverage": list(dates.groups()) if dates else None,
+    }
 
 
 def assessment_scope(dataset, fields, filters=None):
@@ -329,6 +335,11 @@ class EdmontonDataView(APIView):
             except (ValueError, OverflowError):
                 return Response({"detail": "Check the map area, assessment class, and assessed value filters."}, status=400)
             variant = str((bounds, filters))
+        if source == "assessment":
+            from .assessment_snapshot import assessment_snapshot
+            published = assessment_snapshot(dataset, operation, address, bounds, filters if operation == "map" else {})
+            if published is not None:
+                return Response(published)
         version = "v3" if source == "assessment" and operation == "summary" else "v2"
         key = f"atlas:edmonton:data:{version}:{dataset}:{source}:{operation}:{sha256(variant.encode()).hexdigest()}"
         cached = cache.get(key)
