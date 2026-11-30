@@ -114,15 +114,13 @@ function permitFieldLabel(id: string) {
 }
 
 function RecordFacts({ facts }: { facts: { id: string; value: string }[] }) {
-  return <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-    {facts.map(({ id, value }) => <li key={id} className="flex min-w-0 items-start gap-2.5 py-1.5 text-sm leading-5">
-      <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400 dark:bg-slate-500" />
-      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]">
-        <span className="break-words text-slate-600 dark:text-slate-400">{permitFieldLabel(id)}</span>
-        <span className="whitespace-pre-wrap font-medium [overflow-wrap:anywhere]">{value}</span>
-      </div>
-    </li>)}
-  </ul>;
+  return <dl className="divide-y divide-slate-100 dark:divide-slate-800">
+    {facts.map(({ id, value }) => <div key={id}
+      className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-3 py-1.5 text-sm leading-5 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]">
+      <dt className="break-words text-slate-600 dark:text-slate-400">{permitFieldLabel(id)}</dt>
+      <dd className="min-w-0 whitespace-pre-wrap font-medium [overflow-wrap:anywhere]">{value}</dd>
+    </div>)}
+  </dl>;
 }
 
 export type NeighbourhoodRecordKind = NeighbourhoodPermit | 'historic' | 'renewal' | 'zoning' | 'overlays';
