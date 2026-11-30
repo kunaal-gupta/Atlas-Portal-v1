@@ -32,7 +32,7 @@ export type PermitAnalytics = {
 const root = '/api/property-intelligence/';
 export const getMunicipalLayers = () => getJson<{ layers: MunicipalLayer[]; monitor_url: string | null }>(root);
 export const getMunicipalLayer = (key: string, bounds: string, filters: Record<string, string> = {}, signal?: AbortSignal) => getJson<LayerData>(`${root}layers/${key}/?${new URLSearchParams({ bounds, ...filters })}`, signal);
-export const lookupMunicipal = (query: string, signal?: AbortSignal) => getJson<{ results: LookupChoice[]; available: boolean }>(`${root}lookup/?q=${encodeURIComponent(query)}`, signal);
+export const lookupMunicipal = (query: string) => getJson<{ results: LookupChoice[]; available: boolean }>(`${root}lookup/?q=${encodeURIComponent(query)}`);
 export const getMunicipalDetails = (key: string, id: number) => getJson<PropertyDetails>(`${root}records/${key}/${id}/`);
 export const getPermitAnalytics = (year: number, neighbourhood = "") => getJson<PermitAnalytics>(`${root}analytics/?${new URLSearchParams({ year: String(year), neighbourhood })}`);
 

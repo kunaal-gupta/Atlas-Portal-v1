@@ -1,5 +1,5 @@
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, FileText, ListFilter, MapPin, Maximize, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, ListFilter, MapPin, Maximize, Search, X } from 'lucide-react';
 import { usePortalUser } from '../../components/auth/AuthContext';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -51,8 +51,8 @@ function readSaved(key: string): Saved[] {
   catch { return []; }
 }
 
-function DatasetTable({ dataset, layers, select, onMap, split, toggleSplit, selectedRecord }: {
-  dataset: MunicipalLayer; layers: MunicipalLayer[]; select: (key: string) => void; onMap: (record: LookupChoice) => void; split: boolean; toggleSplit: () => void; selectedRecord?: number;
+function DatasetTable({ dataset, onMap, split, toggleSplit, selectedRecord }: {
+  dataset: MunicipalLayer; onMap: (record: LookupChoice) => void; split: boolean; toggleSplit: () => void; selectedRecord?: number;
 }) {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -89,7 +89,7 @@ function DatasetTable({ dataset, layers, select, onMap, split, toggleSplit, sele
     setBusy(true);
     setError(false);
     getMunicipalExplorer(dataset.key, {
-      ...params, page: String(page), size: String(size), ...(visible ? { columns: visible.join(',') } : {}),
+      ...params, page: String(page), size: String(size), columns: (visible ?? preferredColumns[dataset.key]).join(','),
     }, request.signal).then(result => { if (!request.signal.aborted) setData(result); })
       .catch(() => { if (!request.signal.aborted) setError(true); })
       .finally(() => { if (!request.signal.aborted) setBusy(false); });
@@ -97,8 +97,7 @@ function DatasetTable({ dataset, layers, select, onMap, split, toggleSplit, sele
   }, [dataset.key, page, params, retry, size, visible]);
 
   const available = data?.columns ?? [];
-  const preferred = preferredColumns[dataset.key].filter(id => available.some(item => item.id === id));
-  const enabled = visible ?? [...preferred, ...available.map(item => item.id).filter(id => !preferred.includes(id))];
+  const enabled = visible ?? preferredColumns[dataset.key];
   const detailId = detail?.record.id;
   useEffect(() => {
     if (detailId == null) return;
@@ -130,8 +129,8 @@ function DatasetTable({ dataset, layers, select, onMap, split, toggleSplit, sele
   columns.push({
     id: 'actions', header: 'Actions', enableSorting: false,
     cell: ({ row }) => <div className="flex items-center gap-2">
-      <button type="button" className="pi-row-action" aria-label="Details" title="Details" onClick={() => setDetail(row.original)}><FileText size={16} /></button>
-      {row.original.record.center && <button type="button" className="pi-row-action" aria-label="View on map" title="View on map" onClick={() => onMap(row.original.record)}><MapPin size={16} /></button>}
+      <button type="button" className="pi-text-button" onClick={() => setDetail(row.original)}>Details</button>
+      {row.original.record.center && <button type="button" className="pi-text-button whitespace-nowrap" onClick={() => onMap(row.original.record)}>View on map</button>}
     </div>,
   });
   const table = useReactTable({
@@ -151,13 +150,7 @@ function DatasetTable({ dataset, layers, select, onMap, split, toggleSplit, sele
 
   return <section ref={panel} className="pi-panel pi-data-panel min-w-0" aria-label={dataset.label} aria-busy={busy}>
     <header className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 className="sr-only">{sentence(dataset.label)}</h2>
-        <select className="pi-input pi-dataset-select" aria-label="Dataset" value={dataset.key} onChange={event => select(event.target.value)}>
-          {[...new Set(layers.map(item => item.group))].map(group => <optgroup key={group} label={sentence(group)}>
-            {layers.filter(item => item.group === group).map(item => <option key={item.key} value={item.key}>{sentence(item.label)}</option>)}
-          </optgroup>)}
-        </select>
+      <div><h2 className="pi-title">{sentence(dataset.label)}</h2>
         <p className="pi-muted">{data?.source_rows == null ? 'No published records' : `${number.format(data.source_rows)} published records`}
           {data?.imported_at && ` · Updated ${new Intl.DateTimeFormat('en-CA', { dateStyle: 'medium', timeZone: 'America/Edmonton' }).format(new Date(data.imported_at))}`}
         </p>
@@ -223,19 +216,19 @@ function DatasetTable({ dataset, layers, select, onMap, split, toggleSplit, sele
     {!!Object.keys(filters).length && <div className="mt-3 flex flex-wrap gap-2">{Object.entries(filters).map(([key, value]) => <button key={key} type="button" className={button}
       onClick={() => { setFilters(current => Object.fromEntries(Object.entries(current).filter(([name]) => name !== key))); setPage(1); }}><span>{label(key)} · {value}</span><X size={13} /></button>)}</div>}
 
-    <div className="pi-table-scroll mt-4" tabIndex={0} role="region" aria-label="Scrollable dataset table" aria-busy={busy}>
+    <div className="pi-table-scroll mt-4" aria-busy={busy}>
       {error ? <p className="pi-empty" role="alert">Records couldn’t be loaded. <button className="pi-text-button" onClick={() => setRetry(value => value + 1)}>Try again</button></p>
         : !data && busy ? <div className="pi-skeleton h-48" aria-label="Loading records" />
         : <table className="pi-table">
           <thead>{table.getHeaderGroups().map(group => <tr key={group.id}>{group.headers.map(header => {
             const sorted = header.column.getIsSorted();
-            return <th key={header.id} scope="col" className={header.id === "actions" ? "pi-action-column" : undefined} aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}>
+            return <th key={header.id} scope="col" aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}>
               {header.column.getCanSort() ? <button type="button" onClick={header.column.getToggleSortingHandler()}>{flexRender(header.column.columnDef.header, header.getContext())}
                 {sorted === 'asc' ? <ArrowUp size={13} /> : sorted === 'desc' ? <ArrowDown size={13} /> : null}</button>
                 : flexRender(header.column.columnDef.header, header.getContext())}
             </th>;
           })}</tr>)}</thead>
-          <tbody>{table.getRowModel().rows.map(row => <tr key={row.id} className={selectedRecord === row.original.record.id ? "pi-selected-row" : undefined}>{row.getVisibleCells().map(item => <td key={item.id} className={item.column.id === "actions" ? "pi-action-column" : undefined}>{flexRender(item.column.columnDef.cell, item.getContext())}</td>)}</tr>)}</tbody>
+          <tbody>{table.getRowModel().rows.map(row => <tr key={row.id} className={selectedRecord === row.original.record.id ? "pi-selected-row" : undefined}>{row.getVisibleCells().map(item => <td key={item.id}>{flexRender(item.column.columnDef.cell, item.getContext())}</td>)}</tr>)}</tbody>
         </table>}
       {!busy && !error && !data?.results.length && <p className="pi-empty">No matching records.</p>}
     </div>
@@ -265,7 +258,16 @@ export default function DataExplorer({ layers, onMap, split, toggleSplit, select
   selected: string; selectedRecord?: number; select: (key: string) => void;
 }) {
   const dataset = layers.find(item => item.key === selected) ?? layers[0];
+  const groups = [...new Set(layers.map(item => item.group))];
   if (!dataset) return null;
-  return <DatasetTable key={dataset.key} dataset={dataset} layers={layers} select={select}
-    onMap={onMap} split={split} toggleSplit={toggleSplit} selectedRecord={selectedRecord} />;
+  return <div className="pi-data-grid">
+    <aside className="pi-panel pi-datasets" aria-label="Datasets">
+      <h2 className="pi-title">Datasets</h2>
+      {groups.map(group => <section key={group}><h3>{sentence(group)}</h3>
+        {layers.filter(item => item.group === group).map(item => <button type="button" key={item.key} aria-pressed={item.key === dataset.key}
+          onClick={() => select(item.key)}>{sentence(item.label)}</button>)}
+      </section>)}
+    </aside>
+    <DatasetTable key={dataset.key} dataset={dataset} onMap={onMap} split={split} toggleSplit={toggleSplit} selectedRecord={selectedRecord} />
+  </div>;
 }

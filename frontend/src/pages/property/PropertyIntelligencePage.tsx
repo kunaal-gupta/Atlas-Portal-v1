@@ -6,13 +6,13 @@ import {
 } from '../../api/propertyIntelligence';
 import DataExplorer from './DataExplorer';
 import { usePortalUser } from '../../components/auth/AuthContext';
-import '@fontsource-variable/instrument-sans/wght.css';
 import './property-intelligence.css';
 
 const CityMap = lazy(() => import('../../components/PropertyIntelligenceMap'));
 const sections = [
   { id: 'map', label: 'Map explorer', icon: MapIcon },
   { id: 'data', label: 'Data explorer', icon: Table2 },
+  { id: 'lookup', label: 'Property lookup', icon: Search },
   { id: 'analytics', label: 'Development analytics', icon: ChartColumn },
 ] as const;
 type Tab = (typeof sections)[number]['id'];
@@ -122,12 +122,12 @@ function PropertyPanel({ selection, close, saved, toggleSaved, explore }: {
           </button>}
           {neighbourhood && <button type="button" className={buttonClass} onClick={() => explore(neighbourhood)}>View neighbourhood insights</button>}
         </div>
-        <h3 className="pi-details-title">Property details</h3>
+        <details className="mt-3"><summary className="pi-text-button">More property records</summary>
         <dl className="my-3 divide-y divide-slate-200 border-y border-slate-200 dark:divide-slate-700 dark:border-slate-700">
           {facts.map(([label, value]) => <div key={label} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-2 py-2 text-sm">
             <dt className={empty}>{label}</dt><dd className="break-words text-right font-medium">{value}</dd>
           </div>)}
-        </dl>
+        </dl></details>
         <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
           <button type="button" className={buttonClass} onClick={() => setAction('permits')} aria-expanded={action === 'permits'}>Permit history</button>
           <button type="button" className={buttonClass} onClick={() => setAction('nearby')} aria-expanded={action === 'nearby'}>Nearby developments</button>
@@ -154,7 +154,6 @@ function AddressSearch({ choose, query, setQuery }: {
   const [message, setMessage] = useState('');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const input = useRef<HTMLInputElement>(null);
   function select(item: LookupChoice) {
     choose(item);
     setQuery(recordName(item));
@@ -162,21 +161,21 @@ function AddressSearch({ choose, query, setQuery }: {
   }
   useEffect(() => {
     if (!open || query.trim().length < 3) return;
-    const request = new AbortController();
+    let current = true;
     setBusy(true);
     setResults(undefined);
     setMessage('');
     setActiveIndex(-1);
     const timer = window.setTimeout(() => {
-      lookupMunicipal(query.trim(), request.signal).then(response => {
-        if (request.signal.aborted) return;
+      lookupMunicipal(query.trim()).then(response => {
+        if (!current) return;
         setResults(response.results);
         if (!response.available) setMessage('Property search is unavailable.');
         else if (!response.results.length) setMessage('No matching addresses or neighbourhoods.');
-      }).catch(() => { if (!request.signal.aborted) setMessage('Property search could not be loaded.'); })
-        .finally(() => { if (!request.signal.aborted) setBusy(false); });
-    }, 180);
-    return () => { request.abort(); window.clearTimeout(timer); };
+      }).catch(() => { if (current) setMessage('Property search could not be loaded.'); })
+        .finally(() => { if (current) setBusy(false); });
+    }, 250);
+    return () => { current = false; window.clearTimeout(timer); };
   }, [open, query]);
 
   return <section aria-label="Search Edmonton property records" className="pi-search-wrap" onBlur={event => {
@@ -188,20 +187,17 @@ function AddressSearch({ choose, query, setQuery }: {
       else setOpen(true);
     }}>
       <Search size={20} aria-hidden="true" />
-      <input ref={input} aria-label="Address or neighbourhood" placeholder="Search an Edmonton address or neighbourhood" maxLength={150}
-        role="combobox" aria-autocomplete="list" aria-controls={open && query.trim().length >= 3 ? 'pi-property-suggestions' : undefined} aria-expanded={open && !!results?.length}
+      <input aria-label="Address or neighbourhood" placeholder="Search an Edmonton address or neighbourhood" maxLength={150}
+        role="combobox" aria-autocomplete="list" aria-controls="pi-property-suggestions" aria-expanded={open && !!results?.length}
         aria-activedescendant={open && activeIndex >= 0 ? `pi-suggestion-${activeIndex}` : undefined}
-        value={query} onFocus={() => setOpen(true)} onChange={event => { setResults(undefined); setActiveIndex(-1); setQuery(event.target.value); setOpen(true); }}
+        value={query} onFocus={() => setOpen(true)} onChange={event => { setQuery(event.target.value); setOpen(true); }}
         onKeyDown={event => {
           if (event.key === 'Escape') { setOpen(false); return; }
-          if (!open || !results?.length || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+          if (!results?.length || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
           event.preventDefault();
           setActiveIndex(index => (index + (event.key === 'ArrowDown' ? 1 : index < 0 ? 0 : -1) + results.length) % results.length);
         }} />
-      {query && <button type="button" className="pi-button pi-icon-action" aria-label="Clear search" onClick={() => {
-        setQuery(''); setResults(undefined); setActiveIndex(-1); input.current?.focus();
-      }}><X size={16} /></button>}
-      <button type="submit" className="pi-button pi-primary pi-submit" aria-label="Search properties" disabled={query.trim().length < 3}><Search size={16} aria-hidden="true" /><span>Search</span></button>
+      <button type="submit" className="pi-button pi-primary" disabled={query.trim().length < 3}>Search</button>
     </form>
     {open && query.trim().length >= 3 && <div className="pi-suggestions">
       {busy && <div className="pi-skeleton h-12" role="status" aria-label="Searching" />}
@@ -218,8 +214,6 @@ function AddressSearch({ choose, query, setQuery }: {
 
 function Analytics({ neighbourhood, clear }: { neighbourhood: string; clear: () => void }) {
   const [year, setYear] = useState(currentYear);
-  const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
-  const [pointedMonth, setPointedMonth] = useState<number | null>(null);
   const [result, setResult] = useState<PermitAnalytics>();
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -244,8 +238,6 @@ function Analytics({ neighbourhood, clear }: { neighbourhood: string; clear: () 
       development: development?.months.find(item => item.month.includes(key))?.count ?? 0,
     };
   });
-  const highlighted = pointedMonth ?? selectedMonth;
-  const monthDetail = highlighted == null ? undefined : months[highlighted];
   const peak = Math.max(1, ...months.flatMap(month => [month.building, month.development]));
   const top = result?.neighbourhoods ?? [];
   return <section aria-labelledby="development-analytics-title" className="space-y-3">
@@ -254,7 +246,7 @@ function Analytics({ neighbourhood, clear }: { neighbourhood: string; clear: () 
         <p className="pi-muted">{year === currentYear ? 'Year to date' : 'Calendar year'} · {neighbourhood || 'Edmonton'}</p></div>
       <div className="pi-tools">
         {neighbourhood && <button className={buttonClass} type="button" onClick={clear}>All neighbourhoods</button>}
-        <label className="flex items-center gap-2 text-sm">Permit year<select value={year} onChange={event => { setYear(Number(event.target.value)); setSelectedMonth(null); setPointedMonth(null); }} className={inputClass}>
+        <label className="flex items-center gap-2 text-sm">Permit year<select value={year} onChange={event => setYear(Number(event.target.value))} className={inputClass}>
           {Array.from({ length: 8 }, (_, index) => currentYear - index).map(value => <option key={value}>{value}</option>)}
         </select></label>
       </div>
@@ -272,20 +264,12 @@ function Analytics({ neighbourhood, clear }: { neighbourhood: string; clear: () 
             <h3 className="pi-title">Monthly permit activity</h3>
             <div className="pi-chart-legend"><span>Building permits</span><span>Development permits</span></div>
             <div className="pi-chart" role="group" aria-label="Monthly building and development permit counts">
-              {months.map((month, index) => <button type="button" key={month.label} className="pi-chart-month" aria-pressed={selectedMonth === index}
-                aria-label={`${month.label}: ${month.building} building permits, ${month.development} development permits`}
-                data-highlighted={highlighted === index}
-                onClick={() => setSelectedMonth(value => value === index ? null : index)}
-                onPointerEnter={event => { if (event.pointerType === 'mouse') setPointedMonth(index); }}
-                onPointerLeave={() => setPointedMonth(null)} onFocus={() => setPointedMonth(index)} onBlur={() => setPointedMonth(null)}>
+              {months.map(month => <div key={month.label} title={`${month.label}: ${month.building} building · ${month.development} development`}>
                 <div className="pi-bar-pair" aria-label={`${month.label}: ${month.building} building and ${month.development} development`}>
                   <span style={{ height: `${month.building / peak * 100}%` }} /><span style={{ height: `${month.development / peak * 100}%` }} />
                 </div><small>{month.label}</small>
-              </button>)}
+              </div>)}
             </div>
-            <p className="pi-chart-detail pi-muted" aria-live="polite">{monthDetail &&
-              `${monthDetail.label} · ${formatCount.format(monthDetail.building)} building · ${formatCount.format(monthDetail.development)} development`}
-            </p>
           </section>
           <section className="pi-panel min-w-0">
             <h3 className="pi-title">{neighbourhood ? 'Neighbourhood permit totals' : 'Most active neighbourhoods'}</h3>
@@ -305,7 +289,7 @@ function Metric({ label, value, icon: Icon, note }: { label: string; value: stri
 export default function PropertyIntelligencePage() {
   const readTab = (): Tab => {
     const requested = new URLSearchParams(window.location.search).get('tab');
-    return requested === 'analytics' || requested === 'data' ? requested : 'map';
+    return requested === 'lookup' || requested === 'analytics' || requested === 'data' ? requested : 'map';
   };
   const [tab, setTab] = useState<Tab>(readTab);
   const [layers, setLayers] = useState<MunicipalLayer[]>();
@@ -378,13 +362,14 @@ export default function PropertyIntelligencePage() {
   return <div className="pi-page">
     <header className="pi-hero">
       <div className="pi-hero-heading"><div className="pi-brand-icon"><MapPin size={24} /></div><div>
-        <h1>Property intelligence</h1><p>Edmonton, Alberta</p></div>
+        <p className="pi-kicker">Edmonton, AB</p><h1>Property intelligence</h1>
+        <p>Explore Edmonton’s property, development and neighbourhood data.</p></div>
       </div>
       <div className="pi-freshness">
         {latest && <><i />Updated {new Intl.DateTimeFormat('en-CA', { dateStyle: 'medium', timeZone: 'America/Edmonton' }).format(new Date(latest))}</>}
         <button type="button" aria-label="Refresh published dataset counts" onClick={() => setRetry(value => value + 1)}><RefreshCw size={15} /></button>
       </div>
-      <div className="pi-metrics pi-summary">
+      <div className="pi-metrics">
         {[{ key: 'building', label: 'Building permits', icon: HardHat }, { key: 'development', label: 'Development permits', icon: Building2 },
           { key: 'zoning', label: 'Zoning areas', icon: MapIcon }, { key: 'sources', label: 'Data sources', icon: Database }].map(({ key, label, icon }) => {
           const rows = key === 'sources' ? layers?.length : layers?.find(layer => layer.key === key)?.rows;
@@ -404,21 +389,16 @@ export default function PropertyIntelligencePage() {
         {split && <div className="space-y-3 min-w-0">{map(activeDataset, true)}{panel}</div>}
       </div> : <div className="pi-skeleton h-72" role="status" aria-label="Loading datasets" />
       : <>
-        <div className="pi-address-tools">
-          <AddressSearch choose={choose} query={query} setQuery={setQuery} />
-          <details className="pi-menu pi-bookmarks">
-            <summary className="pi-button"><Bookmark size={17} />Saved{saved.length > 0 && <span className="pi-count">{saved.length}</span>}</summary>
-            <div className="pi-menu-body space-y-2">
-              <h2 className="pi-title">Saved properties</h2>
-              {saved.length ? <div className="pi-tools mt-2">{saved.map(address => <button className={buttonClass} type="button" key={address}
-                onClick={event => { const menu = event.currentTarget.closest('details'); setSavedError(''); setQuery(address); lookupMunicipal(address).then(response => {
-                  const record = response.results.find(item => item.address === address);
-                  if (record) { choose(record); if (menu) menu.open = false; } else setSavedError('This address is unavailable in the current records.');
-                }).catch(() => setSavedError('This address could not be loaded.')); }}><Bookmark size={15} />{address}</button>)}</div> : <p className="pi-muted">Save a property from its overview to find it in this browser.</p>}
-              {savedError && <p className="pi-muted" role="status">{savedError}</p>}
-            </div>
-          </details>
-        </div>
+        <AddressSearch choose={choose} query={query} setQuery={setQuery} />
+        {tab === 'lookup' && <section className="pi-panel">
+          <h2 className="pi-title">Saved properties</h2>
+          {saved.length ? <div className="pi-tools mt-2">{saved.map(address => <button className={buttonClass} type="button" key={address}
+            onClick={() => { setSavedError(''); setQuery(address); lookupMunicipal(address).then(response => {
+              const record = response.results.find(item => item.address === address);
+              if (record) choose(record); else setSavedError('This address is unavailable in the current records.');
+            }).catch(() => setSavedError('This address could not be loaded.')); }}><Bookmark size={15} />{address}</button>)}</div> : <p className="pi-muted">Save a property from its overview to find it in this browser.</p>}
+          {savedError && <p className="pi-muted" role="status">{savedError}</p>}
+        </section>}
         <div className={`pi-research ${panel && tab === 'map' ? 'pi-research-selected' : ''}`}>
           {tab === 'map' && map(mapDataset)}
           {panel}
