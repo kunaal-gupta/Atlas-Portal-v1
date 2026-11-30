@@ -12,10 +12,10 @@ from .municipal_sources import DATASETS
 
 @admin.register(MunicipalSnapshot)
 class MunicipalSnapshotAdmin(admin.ModelAdmin):
-    list_display = ("dataset_name", "cadence", "import_status", "last_attempt", "imported_at", "refresh_at", "rows", "geo_rows", "city_link", "logs")
+    list_display = ("dataset_name", "cadence", "import_status", "last_attempt", "imported_at", "refresh_at", "rows", "geo_rows", "staged_progress", "city_link", "logs")
     search_fields = ("dataset",)
     actions = ("queue_refresh", "test_api")
-    readonly_fields = ("dataset", "generation", "previous_generation", "imported_at", "refresh_at", "rows", "geo_rows", "metadata", "import_started_at")
+    readonly_fields = ("dataset", "generation", "previous_generation", "imported_at", "refresh_at", "rows", "geo_rows", "metadata", "import_started_at", "staged_progress")
     fields = readonly_fields
 
     def get_queryset(self, request):
@@ -47,6 +47,12 @@ class MunicipalSnapshotAdmin(admin.ModelAdmin):
         if obj.refresh_at is None or obj.refresh_at <= timezone.now():
             return "Due"
         return "Available" if obj.generation else "Waiting for retry"
+
+    @admin.display(description="Staged progress", empty_value="—")
+    def staged_progress(self, obj):
+        if obj.checkpoint:
+            return f"{obj.checkpoint['rows']:,} / {obj.checkpoint['total']:,}"
+        return None
 
     @admin.display(description="City source")
     def city_link(self, obj):
