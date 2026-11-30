@@ -15,11 +15,21 @@ const card = 'home-panel min-w-0';
 const fields: Record<string, string> = {
   neighbourhood: 'Neighbourhood', ward: 'Civic ward', account_number: 'Account number', suite: 'Suite',
   value: 'Municipal assessment', year: 'Assessment year', assessment_class: 'Assessment class',
-  plan: 'Plan', block: 'Block', lot: 'Lot', legal_unit: 'Legal unit', legal_description: 'Legal description', zoning: 'Zoning', lot_area: 'Lot size', gross_area: 'Gross building area (as reported)',
+  plan: 'Plan', block: 'Block', lot: 'Lot', legal_unit: 'Legal unit', legal_description: 'Legal description', zoning: 'Zoning', lot_area: 'Lot size (as reported)', gross_area: 'Gross building area (as reported)',
   building_type: 'Building type', built_year: 'Year built', garage: 'Garage', object_type: 'Parcel type', status: 'Address status',
-  latitude: 'Latitude', longitude: 'Longitude', job_number: 'Suite permit number', permit_type: 'Suite permit type',
-  permit_address: 'Suite permit address', dwelling_units: 'Dwelling units added', description: 'Suite permit description', issued: 'Suite permit issued',
+  latitude: 'Latitude', longitude: 'Longitude',
 };
+const suiteFields = {
+  job_number: 'Suite permit number', permit_type: 'Suite permit type',
+  permit_address: 'Suite permit address', dwelling_units: 'Dwelling units added', description: 'Suite permit description', issued: 'Suite permit issued',
+  building_type: 'Building type',
+};
+
+const sentenceCaseFields = new Set([
+  'neighbourhood', 'ward', 'assessment_class', 'building_type', 'object_type', 'status', 'permit_type', 'description',
+]);
+
+const detailRow = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-2 py-1.5';
 
 const streetSuffixes: Record<string, string> = { ST: 'STREET', AVE: 'AVENUE', RD: 'ROAD', DR: 'DRIVE',
   BLVD: 'BOULEVARD', CRES: 'CRESCENT', CRT: 'COURT', PL: 'PLACE', TR: 'TRAIL', CL: 'CLOSE' };
@@ -35,10 +45,12 @@ function addressIdentity(address: string) {
 function valueText(field: string, value: NonNullable<CityRow[string]>) {
   const text = String(value).trim();
   if (field === 'value') return Number.isFinite(Number(text)) ? `${formatted(value, true)} CAD` : text;
-  if (field === 'lot_area' && Number.isFinite(Number(text))) return `${formatted(value)} m²`;
   if (field === 'garage') {
     if (/^(Y|YES|TRUE)$/i.test(text)) return 'Yes';
     if (/^(N|NO|FALSE)$/i.test(text)) return 'No';
+  }
+  if (sentenceCaseFields.has(field)) {
+    return text.toLocaleLowerCase('en-CA').replace(/\p{L}/u, letter => letter.toLocaleUpperCase('en-CA'));
   }
   return text;
 }
@@ -108,7 +120,7 @@ function SourceLink({ result }: { result: CityResult }) {
 }
 
 function PropertySearchResults({ lookup }: { lookup: Lookup }) {
-  const properties = new Map<string, { address: string; records: CityRow[] }>();
+  const properties = new Map<string, { address: string; records: CityRow[]; suites: CityRow[] }>();
   const links = new Set<string>();
   for (const source of sources) {
     const result = lookup[source];
@@ -116,8 +128,13 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
       const address = String(record.address || [record.number, record.street].filter(Boolean).join(' '));
       if (!address) continue;
       const key = civicAddress(record);
-      const property = properties.get(key) ?? { address: source === 'suites' && key !== addressIdentity(address) ? key : address, records: [] };
-      property.records.push(legalFields(source === 'suites' ? { ...record, permit_address: record.permit_address || address } : record));
+      const property = properties.get(key) ?? { address: source === 'suites' && key !== addressIdentity(address) ? key : address, records: [], suites: [] };
+      if (source === 'suites') {
+        property.suites.push({ ...record, permit_address: record.permit_address || address });
+        if (!property.records.some(row => row.neighbourhood) && record.neighbourhood) {
+          property.records.push({ neighbourhood: record.neighbourhood });
+        }
+      } else property.records.push(legalFields(record));
       properties.set(key, property);
       if (result?.source_url) links.add(result.source_url);
     }
@@ -127,11 +144,11 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
   </p>;
 
   return <>
-    {[...properties].map(([key, { address, records }]) => {
+    {[...properties].map(([key, { address, records, suites }]) => {
       const accounts = [...new Set(records.flatMap(row => typeof row.account_number === 'string' && row.account_number ? [row.account_number] : []))];
       return <div className="space-y-2 border-b border-slate-200 pb-3 last:border-b-0 dark:border-slate-700" key={key}>
         <h5 className="break-words font-semibold">{address}</h5>
-        <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-700">
+        {records.length > 0 && <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-700">
           {Object.entries(fields).map(([field, label]) => {
             const values = new Map<string, { text: string; variants: Set<string> }>();
             for (const record of records) {
@@ -147,7 +164,7 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
               values.set(identity, entry);
             }
             if (!values.size) return null;
-            return <div key={field} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-2 py-1.5">
+            return <div key={field} className={detailRow}>
               <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
               <dd className="space-y-1 break-words text-right font-medium">
                 {[...values.values()].map(({ text, variants }) => <div key={text}>{text}
@@ -156,7 +173,21 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
               </dd>
             </div>;
           })}
-        </dl>
+        </dl>}
+        {suites.length > 0 && <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
+          <h6 className="text-sm font-semibold">Secondary suite</h6>
+          {suites.map((suite, index) => <dl key={`${suite.job_number ?? 'permit'}:${index}`}
+            className="divide-y divide-slate-100 rounded-lg border border-slate-200 px-3 text-sm dark:divide-slate-700 dark:border-slate-700">
+            {Object.entries(suiteFields).map(([field, label]) => {
+              const value = suite[field];
+              const text = value == null ? '' : valueText(field, value);
+              return text && <div key={field} className={detailRow}>
+                <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+                <dd className="break-words text-right font-medium">{text}</dd>
+              </div>;
+            })}
+          </dl>)}
+        </div>}
         {accounts.map(account => <AssessmentHistory key={account} scope="account" value={account} />)}
       </div>;
     })}
