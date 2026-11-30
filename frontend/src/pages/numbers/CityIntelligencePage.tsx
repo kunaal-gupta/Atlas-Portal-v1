@@ -17,7 +17,7 @@ const fields: Record<string, string> = {
   legal_description: 'Legal description', zoning: 'Zoning', lot_area: 'Lot size (as reported)', gross_area: 'Gross building area',
   building_type: 'Building type', built_year: 'Year built', garage: 'Garage', object_type: 'Parcel type', status: 'Address status',
   latitude: 'Latitude', longitude: 'Longitude', job_number: 'Suite permit number', permit_type: 'Suite permit type',
-  description: 'Suite permit description', issued: 'Suite permit issued',
+  permit_address: 'Suite permit address', dwelling_units: 'Dwelling units added', description: 'Suite permit description', issued: 'Suite permit issued',
 };
 
 const streetSuffixes: Record<string, string> = { ST: 'STREET', AVE: 'AVENUE', RD: 'ROAD', DR: 'DRIVE',

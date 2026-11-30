@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 
 from .city_data import parse_map_bounds
 from .models import MunicipalSnapshot
-from .municipal_import import address_key
+from .municipal_import import DIRECTIONS, STREET_SUFFIXES, address_key
 from .municipal_sources import DATASETS
 from .municipal_source_fields import EDMONTON
 from .permissions import HasPortalAccess
@@ -381,6 +381,32 @@ class MunicipalNeighbourhoodView(APIView):
         })
 
 
+BASEMENT_ADDRESS_PREFIXES = ("BSMT", "BASEMENT", "BSMT SUITE", "BASEMENT SUITE")
+
+
+def basement_address_matches(address):
+    # Older imports kept a suite prefix and left the street suffix abbreviated.
+    variants = {address}
+    parts = address.split()
+    suffix_index = -2 if parts[-1] in DIRECTIONS else -1
+    for short, full in STREET_SUFFIXES.items():
+        if parts[suffix_index] == full:
+            abbreviated = parts.copy()
+            abbreviated[suffix_index] = short
+            variants.add(" ".join(abbreviated))
+    keys = [f"{prefix} {variant}" for prefix in BASEMENT_ADDRESS_PREFIXES for variant in variants]
+    return Q(address_key__in=keys) | Q(
+        *(Q(address_key__startswith=key + " ") for key in keys), _connector=Q.OR,
+    )
+
+
+def suite_civic_key(key):
+    for prefix in sorted(BASEMENT_ADDRESS_PREFIXES, key=len, reverse=True):
+        if key.startswith(prefix + " ") and (civic := key[len(prefix) + 1:]) and civic[0].isdigit():
+            return address_key(civic)
+    return key
+
+
 class MunicipalAddressContextView(APIView):
     permission_classes = [HasPortalAccess]
 
@@ -401,13 +427,15 @@ class MunicipalAddressContextView(APIView):
             },
             "parcels": {"sub_address": "suite", "object_type": "object_type", "city_status": "status"},
             "suites": {"job_number": "job_number", "permit_type": "permit_type", "permit_description": "description",
-                       "permit_issued_date": "issued", "statscan_building_type": "building_type"},
+                       "permit_issued_date": "issued", "statscan_building_type": "building_type",
+                       "statscan_dwelling_units": "dwelling_units"},
         }.items():
             dataset_key = "properties" if key == "property" else key
             if dataset_key not in states:
                 result[key] = None
                 continue
-            matches_in_dataset = live_records(dataset_key, states).filter(matches).select_related("city_data")
+            dataset_matches = matches | basement_address_matches(address) if key == "suites" else matches
+            matches_in_dataset = live_records(dataset_key, states).filter(dataset_matches).select_related("city_data")
             rows = []
             for row in matches_in_dataset.order_by(F("record_date").desc(nulls_last=True), "pk")[:15]:
                 city_record = getattr(row, "city_data", None)
@@ -416,6 +444,9 @@ class MunicipalAddressContextView(APIView):
                 values = {alias: getattr(city_record, field) for field, alias in fields.items()}
                 if values.get("issued"):
                     values["issued"] = values["issued"].astimezone(EDMONTON).date().isoformat()
-                rows.append({"address": row.address, "address_key": row.address_key, "neighbourhood": row.neighbourhood, **values})
+                civic_key = suite_civic_key(row.address_key) if key == "suites" else row.address_key
+                if key == "suites" and civic_key != row.address_key:
+                    values["permit_address"] = row.address
+                rows.append({"address": row.address, "address_key": civic_key, "neighbourhood": row.neighbourhood, **values})
             result[key] = {"source_url": city_url(dataset_key), "records": rows}
         return Response(result)
