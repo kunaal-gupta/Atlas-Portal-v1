@@ -491,7 +491,7 @@ class PropertyIntelligenceTests(TestCase):
         self.client.force_login(self.admin)
         dataset = DATASETS["assessments"]
         first = self.seed("assessments")
-        dataset.source_table.objects.create(atlas_record=first, account_number="match-account", tax_class="NR", mill_class_1="Commercial")
+        dataset.source_table.objects.create(atlas_record=first, account_number="match-account", tax_class="NR", mill_class_1="Residential", mill_class_3="Commercial")
         for index, (tax_class, assessment_class) in enumerate((("R", "Commercial"), ("NR", "Farmland"))):
             row = dataset.table.objects.create(generation=first.generation, source_id=f"other-{index}")
             dataset.source_table.objects.create(atlas_record=row, account_number=f"other-account-{index}",

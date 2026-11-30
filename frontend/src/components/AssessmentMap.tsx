@@ -44,7 +44,8 @@ const defaults = {
 };
 const detailLabels = {
   value: 'Assessed value', neighbourhood: 'Neighbourhood', ward: 'Civic ward',
-  assessment_class: 'Assessment class', tax_class: 'Tax class', garage: 'Garage', suite: 'Suite',
+  assessment_class: 'Assessment class', assessment_class_2: 'Assessment class 2',
+  assessment_class_3: 'Assessment class 3', tax_class: 'Tax class', garage: 'Garage', suite: 'Suite',
 } as const;
 const inputClass = 'min-h-8 w-full rounded-md border border-slate-200 bg-transparent px-2 text-sm dark:border-slate-700';
 const toggleClass = 'flex items-center gap-2 text-sm';

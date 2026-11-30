@@ -13,6 +13,17 @@ ATLAS_COLLISIONS = {"city_id", "city_neighbourhood", "city_address", "city_statu
 SOURCE_ALIASES = {"neighbourhood_numberr": "neighbourhood_number"}
 
 
+MILL_CLASS_FIELDS = ("mill_class_1", "mill_class_2", "mill_class_3")
+
+
+def distinct_class_values(records, fields):
+    values = set()
+    for field in fields:
+        values.update(records.exclude(**{field + "__isnull": True}).exclude(**{field: ""})
+                      .order_by().values_list(field, flat=True).distinct())
+    return sorted(values, key=lambda value: (value.casefold(), value))
+
+
 @lru_cache(maxsize=None)
 def source_fields(model):
     return tuple(field for field in model._meta.local_fields if not field.primary_key)

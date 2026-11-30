@@ -45,6 +45,8 @@ export type AssessmentPoint = {
   address?: string;
   ward?: string | null;
   assessment_class?: string | null;
+  assessment_class_2?: string | null;
+  assessment_class_3?: string | null;
   tax_class?: string | null;
   garage?: string | null;
   suite?: string | null;

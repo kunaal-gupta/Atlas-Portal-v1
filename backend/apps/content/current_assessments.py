@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from .city_data import ADDRESS, MAP_LIMIT, assessment_coverage, map_filters, parse_map_bounds
 from .municipal_import import address_key
+from .municipal_source_fields import MILL_CLASS_FIELDS, distinct_class_values
 from .permissions import HasPortalAccess
 from .property_intelligence import area_records, city_url, live_records, snapshots
 
@@ -22,6 +23,8 @@ def assessment_fields(row):
         "address": row.address, "address_key": row.address_key, "account_number": data.account_number,
         "suite": data.suite, "value": data.assessed_value, "neighbourhood": row.neighbourhood,
         "ward": data.ward, "garage": data.garage, "assessment_class": data.mill_class_1, "tax_class": data.tax_class,
+        **({"assessment_class_2": data.mill_class_2} if data.mill_class_2 else {}),
+        **({"assessment_class_3": data.mill_class_3} if data.mill_class_3 else {}),
     }
 
 
@@ -41,13 +44,13 @@ def assessment_summary(records, generation):
 
 
 def assessment_filter_options(records, generation):
-    key = f"atlas:assessment-filter-options:{generation}"
+    key = f"atlas:assessment-filter-options:v2:{generation}"
     result = cache.get(key)
     if result is None:
-        result = {}
-        for label, field in (("tax_classes", "city_data__tax_class"), ("assessment_classes", "city_data__mill_class_1")):
-            result[label] = list(records.exclude(**{field + "__isnull": True}).exclude(**{field: ""})
-                                 .order_by(field).values_list(field, flat=True).distinct())
+        result = {
+            "tax_classes": distinct_class_values(records, ("city_data__tax_class",)),
+            "assessment_classes": distinct_class_values(records, tuple(f"city_data__{field}" for field in MILL_CLASS_FIELDS)),
+        }
         cache.set(key, result, 3600)
     return result
 
@@ -55,13 +58,13 @@ def assessment_filter_options(records, generation):
 def assessment_points(records, bounds, filters):
     records = area_records(records, bounds).filter(city_data__assessed_value__isnull=False)
     category = filters["class"].casefold()
-    if category == "residential":
-        records = records.filter(city_data__mill_class_1__iexact="Residential")
-    elif category == "non-residential":
-        records = records.filter(Q(city_data__mill_class_1__iexact="Non-residential") |
-                                 Q(city_data__mill_class_1__iexact="Non residential"))
-    elif category != "all":
-        records = records.filter(city_data__mill_class_1__iregex=f"^{re.escape(filters['class'])}$")
+    if category != "all":
+        values = ("Non-residential", "Non residential") if category == "non-residential" else (filters["class"],)
+        pattern = "^(?:" + "|".join(re.escape(value) for value in values) + ")$"
+        records = records.filter(Q(
+            *(Q(**{f"city_data__{field}__iregex": pattern}) for field in MILL_CLASS_FIELDS),
+            _connector=Q.OR,
+        ))
     for name, field in (("ward", "city_data__ward"), ("neighbourhood", "neighbourhood"), ("tax_class", "city_data__tax_class")):
         if name in filters:
             records = records.filter(**{f"{field}__iregex": f"^{re.escape(filters[name])}$"})
