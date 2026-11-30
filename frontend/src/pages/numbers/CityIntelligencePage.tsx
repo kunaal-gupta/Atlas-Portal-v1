@@ -50,7 +50,7 @@ function addressIdentity(address: string) {
 }
 
 function valueText(field: string, value: NonNullable<CityRow[string]>) {
-  const text = String(value).trim();
+  const text = field === 'suite' ? unitKey(value) : String(value).trim();
   if (field === 'value') return Number.isFinite(Number(text)) ? `${currency.format(Number(text))} CAD` : text;
   if (field === 'garage') {
     if (/^(Y|YES|TRUE)$/i.test(text)) return 'Yes';
@@ -121,7 +121,7 @@ function MapPropertyResults({ point, year }: { point: AssessmentPoint; year?: st
         context[source] = { ...result, records: result.records?.filter(record =>
           civicAddress(record) === addressIdentity(address)
           && (!record.account_number || !point.account_number || String(record.account_number) === point.account_number)
-          && (source === 'suites' || !record.suite || String(record.suite).trim().toUpperCase() === point.suite?.trim().toUpperCase()),
+          && (source === 'suites' || !record.suite || unitKey(record.suite) === unitKey(point.suite)),
         ) };
       }
       setLookup(context);
@@ -152,9 +152,16 @@ function lookupPins(lookup: Lookup | null) {
   return pins;
 }
 
+const unitOrder = new Intl.Collator('en-CA', { numeric: true });
+
+function unitKey(suite: CityRow[string] | undefined) {
+  return suite == null ? '' : String(suite).trim().replace(/^(?:UNIT|SUITE|STE)\s+/i, '').replace(/^#\s*/, '').toUpperCase();
+}
+
 function PropertySearchResults({ lookup, locate }: {
   lookup: Lookup; locate?: { pins: ReadonlyMap<string, PropertyPin | undefined>; choose: (key: string) => void };
 }) {
+  const [selectedUnits, setSelectedUnits] = useState<Record<string, string>>({});
   const [selectedZone, setSelectedZone] = useState<{ kind: ZoningSource; id: number } | null>(null);
   const properties = new Map<string, { address: string; records: CityRow[]; suites: CityRow[]; zoning: CityRow[]; overlays: CityRow[] }>();
   const links = new Set<string>();
@@ -182,7 +189,18 @@ function PropertySearchResults({ lookup, locate }: {
 
   return <>
     {selectedZone && <NeighbourhoodRecordDialog {...selectedZone} close={() => setSelectedZone(null)} />}
-    {[...properties].map(([key, { address, records, suites, zoning, overlays }]) => {
+    {[...properties].map(([key, { address, records: addressRecords, suites: addressSuites, zoning, overlays }]) => {
+      const units = [...new Set(addressRecords.map(row => unitKey(row.suite)).filter(Boolean))].sort(unitOrder.compare);
+      const unit = units.length > 1 ? (units.includes(selectedUnits[key]) ? selectedUnits[key] : units[0]) : '';
+      const unitAccounts = new Set(addressRecords.filter(row => unitKey(row.suite) === unit)
+        .flatMap(row => row.account_number ? [String(row.account_number)] : []));
+      const belongsToUnit = (row: CityRow) => {
+        const suite = unitKey(row.suite);
+        if (suite) return suite === unit;
+        return !row.account_number || unitAccounts.has(String(row.account_number));
+      };
+      const records = unit ? addressRecords.filter(belongsToUnit) : addressRecords;
+      const suites = unit ? addressSuites.filter(belongsToUnit) : addressSuites;
       const accounts = [...new Set(records.flatMap(row => typeof row.account_number === 'string' && row.account_number ? [row.account_number] : []))];
       return <div className="space-y-2 border-b border-slate-200 pb-3 last:border-b-0 dark:border-slate-700" key={key}>
         <div className="flex items-baseline justify-between gap-2">
@@ -190,6 +208,13 @@ function PropertySearchResults({ lookup, locate }: {
           {locate?.pins.get(key) && <button type="button" onClick={() => locate.choose(key)}
             className="shrink-0 text-xs font-semibold text-indigo-700 underline dark:text-indigo-300">Pin on map</button>}
         </div>
+        {unit && <div role="group" aria-label={`Units at ${address}`} className="flex flex-wrap gap-1.5">
+          {units.map(option => <button key={option} type="button" aria-pressed={option === unit}
+            onClick={() => setSelectedUnits(current => ({ ...current, [key]: option }))}
+            className="min-h-8 rounded-md border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 aria-pressed:border-indigo-200 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-800 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:aria-pressed:border-indigo-700 dark:aria-pressed:bg-indigo-950 dark:aria-pressed:text-indigo-200">
+            #{option}
+          </button>)}
+        </div>}
         {(records.length > 0 || zoning.length > 0 || overlays.length > 0) && <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-700">
           {Object.entries(fields).map(([field, label]) => {
             const values = new Map<string, { text: string; variants: Set<string> }>();
@@ -201,8 +226,8 @@ function PropertySearchResults({ lookup, locate }: {
               const identity = text.normalize('NFKC').toLocaleUpperCase('en-CA');
               const entry = values.get(identity) ?? { text, variants: new Set<string>() };
               const { variants } = entry;
-              if (field !== 'suite' && record.suite) variants.add(`Suite ${record.suite}`);
-              if (field !== 'account_number' && record.account_number && accounts.length > 1) variants.add(`Account ${record.account_number}`);
+              if (!unit && field !== 'suite' && record.suite) variants.add(`Suite ${record.suite}`);
+              if (!unit && field !== 'account_number' && record.account_number && accounts.length > 1) variants.add(`Account ${record.account_number}`);
               values.set(identity, entry);
             }
             if (!values.size) return null;
