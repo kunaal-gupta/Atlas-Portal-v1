@@ -9,6 +9,7 @@ from django.db import models
 from django.utils.dateparse import parse_datetime
 
 EDMONTON = ZoneInfo("America/Edmonton")
+ATLAS_COLLISIONS = {"city_id", "city_neighbourhood", "city_address", "city_status", "city_geometry"}
 SOURCE_ALIASES = {"neighbourhood_numberr": "neighbourhood_number"}
 
 
@@ -21,9 +22,12 @@ def source_fields(model):
 
 
 def source_values(raw, fields):
-    return {field.name: convert_source_value(
-        field, raw.get(field.name.removeprefix("city_"), raw.get(SOURCE_ALIASES.get(field.name, ""))),
-    ) for field in fields}
+    values = {}
+    for field in fields:
+        name = field.name[5:] if field.name in ATLAS_COLLISIONS else field.name
+        value = raw.get(name, raw.get(SOURCE_ALIASES.get(name)))
+        values[field.name] = convert_source_value(field, value)
+    return values
 
 
 def convert_source_value(field, value):

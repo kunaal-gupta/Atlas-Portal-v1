@@ -15,6 +15,7 @@ from .city_data import parse_map_bounds
 from .models import MunicipalSnapshot
 from .municipal_import import address_key
 from .municipal_sources import DATASETS
+from .municipal_source_fields import EDMONTON
 from .permissions import HasPortalAccess
 
 MAP_LIMIT = 400
@@ -54,10 +55,12 @@ def area_records(records, bounds):
 
 
 def active_boundary(row):
-    today = timezone.localdate().isoformat()
-    end = str(row.raw.get("effective_end_date") or "")[:10]
-    start = str(row.raw.get("effective_start_date") or "")[:10]
-    return (not end or end >= today) and (not start or start <= today)
+    today = timezone.localdate(timezone=EDMONTON)
+    start = getattr(row, "effective_start_date", None)
+    end = getattr(row, "effective_end_date", None)
+    return (end is None or end.astimezone(EDMONTON).date() >= today) and (
+        start is None or start.astimezone(EDMONTON).date() <= today
+    )
 
 
 def contains(ring, lng, lat):
@@ -224,8 +227,9 @@ class MunicipalPropertyView(APIView):
             ]
         details = {
             dataset: [
-                {"label": label, "value": row.raw[field]}
-                for field, label in fields.items() if isinstance(row.raw.get(field), (str, int, float))
+                {"label": label, "value": value}
+                for field, label in fields.items()
+                if isinstance(value := getattr(row, field, row.raw.get(field)), (str, int, float))
             ]
             for dataset, fields in {
                 "properties": {"year_built": "Year built", "building_type": "Building type", "lot_size": "Lot size as reported", "lot_area": "Lot area as reported"},
