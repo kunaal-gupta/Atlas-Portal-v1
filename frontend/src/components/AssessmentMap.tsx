@@ -10,7 +10,7 @@ import {
   type AssessmentMapResult, type AssessmentPoint, type CityNeighbourhood,
 } from '../api/cityData';
 import AssessmentCharts, { money, viewNames, type AssessmentView } from './AssessmentCharts';
-import AssessmentHistory from './AssessmentHistory';
+import AssessmentHistory, { currentAssessment } from './AssessmentHistory';
 import MapDataPreview from './shared/MapDataPreview';
 import 'leaflet/dist/leaflet.css';
 
@@ -219,7 +219,7 @@ function drawRegions(map: L.Map, points: AssessmentPoint[], regions: CityNeighbo
   return () => { layer.remove(); };
 }
 
-function AssessmentSelectionPreview({ selection, clear }: { selection: AssessmentSelection; clear: () => void }) {
+function AssessmentSelectionPreview({ selection, clear, year }: { selection: AssessmentSelection; clear: () => void; year?: string | null }) {
   const point = selection.kind === 'property' ? selection.point : null;
   const title = selection.kind === 'region' ? selection.name : selection.point.address || 'Property assessment';
   return <section aria-label="Selected assessment" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
@@ -238,7 +238,7 @@ function AssessmentSelectionPreview({ selection, clear }: { selection: Assessmen
         </div>;
       })}
     </dl>}
-    {point?.account_number && <AssessmentHistory scope="account" value={point.account_number} showAvailable />}
+    {point?.account_number && <AssessmentHistory scope="account" value={point.account_number} current={currentAssessment(year, point.value)} showAvailable />}
   </section>;
 }
 
@@ -263,7 +263,7 @@ function NeighbourhoodPropertyList({ name, points, choose }: {
 }
 
 export default function AssessmentMap({ preview, onSelect, renderProperty }: {
-  preview: ReactNode; onSelect: () => void; renderProperty: (point: AssessmentPoint) => ReactNode;
+  preview: ReactNode; onSelect: () => void; renderProperty: (point: AssessmentPoint, year?: string | null) => ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -403,7 +403,7 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
 
   const hoveredPoint = view === 'Map' && options.hover && (options.aggregation === 'none' || options.aggregation === 'clusters') ? hovered : null;
   const point = selection?.kind === 'property' ? selection.point : selection ? null : hoveredPoint;
-  const property = point ? renderProperty(point) : null;
+  const property = point ? renderProperty(point, result?.year) : null;
   const showPropertyList = neighbourhood && result && !selection && !preview;
   const mapLoadingLabel = regions === undefined ? 'Loading neighbourhood boundaries…'
     : neighbourhood && loading ? (result ? 'Updating properties…' : `Loading properties in ${neighbourhoodName(neighbourhood)}…`) : null;
@@ -538,7 +538,7 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
               {selection && <button type="button" className="text-sm font-semibold text-indigo-700 dark:text-indigo-300"
                 onClick={() => { setSelection(null); setHovered(null); }}>{neighbourhood && result ? 'Back to properties' : 'Clear selection'}</button>}
               {property}
-            </section> : selection ? <AssessmentSelectionPreview selection={selection} clear={() => setSelection(null)} />
+            </section> : selection ? <AssessmentSelectionPreview selection={selection} year={result?.year} clear={() => setSelection(null)} />
               : preview ?? (!showPropertyList && !mapLoadingLabel && view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">{neighbourhood ? 'Hover over a property for a preview or click to keep its details open.' : 'Select a neighbourhood or search for an address.'}</p>)}
             {showPropertyList && <NeighbourhoodPropertyList name={neighbourhoodName(neighbourhood)} points={result.points}
               choose={point => select({ kind: 'property', point })} />}
