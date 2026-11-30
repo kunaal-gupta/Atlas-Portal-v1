@@ -315,3 +315,47 @@ The Property Assessment explorer offers map, table, and seven chart views.
 Use the left sidebar for record filters and map styling. Chart counts are
 based on loaded map records. The timeline shows the City's effective coverage
 rather than estimating a historical series from a single snapshot.
+
+### Property Intelligence and City data monitoring
+
+Property Intelligence is a top-level Atlas tab with one layered map, address
+lookup, and development analytics. It reads from local database snapshots.
+Each City dataset has a separate table containing the original row as JSON,
+plus indexed address, date, and bounding-box fields. Map responses are limited
+to the visible Edmonton viewport. The 311 layer shows 90-day counts grouped
+by neighbourhood and category.
+
+| Refresh cadence | City datasets |
+| --- | --- |
+| Daily | Building permits `24uj-dj8v`, development permits `2ccn-pwtu` |
+| Weekly | Boundaries `65fr-66s6`, parcel addresses `ut27-nrpn`, zoning `fixa-tstc`, overlays `6w3s-58pv`, secondary suites `uz9h-ceya`, historic resources `jgsn-dhai`, assessments `q7d6-ambg`, renewal `dtuf-twc2`, 311 `q7ua-agfg` |
+| Monthly | Property information `dkk9-cj3x` |
+
+Run Django migrations before importing. From `backend/`, the first import is
+`python manage.py sync_municipal_data`. The command processes due datasets in
+pages of up to 1,000 City rows, starting at offset zero with a stable row-ID
+order. Snapshot checks include the City row count and source update timestamp.
+Atlas publishes completed copies and preserves the previous snapshot if a
+refresh fails. The importer stores the current and previous snapshots and
+stages a fresh copy during a refresh. Allow disk space for all three states,
+especially for assessments and permits.
+
+In Django admin, open **Municipal snapshots** to view schedule, next run, last
+successful sync, and mapped row counts. Select a dataset and run **Test City API
+for selected dataset** for an immediate metadata and sample-row check. **Queue
+selected datasets for manual refresh** marks a dataset due. View **Municipal
+import runs** for results, durations from start and finish times, and errors.
+
+On AWS, install a scheduler as the same user as the backend. For the existing
+Atlas checkout and Python environment, a `crontab -e` entry can poll every
+five minutes:
+
+```cron
+*/5 * * * * cd /home/ubuntu/Atlas-Portal-v1/backend && /usr/bin/flock -n /home/ubuntu/.atlas-municipal-sync.lock /home/ubuntu/Atlas-Portal-v1/backend/.venv-atlas/bin/python manage.py sync_municipal_data >> /home/ubuntu/atlas-municipal-sync.log 2>&1
+```
+
+Only due datasets issue City requests. The backend needs outbound HTTPS to
+`data.edmonton.ca` and can use the optional private `EDMONTON_OPEN_DATA_TOKEN`.
+The map basemap uses OpenStreetMap tiles in the browser. The implementation uses
+the current Django database and indexed bounding boxes. A PostGIS migration is
+a separate deployment project.

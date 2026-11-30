@@ -1,0 +1,120 @@
+from datetime import date, datetime, timezone
+from unittest.mock import patch
+from uuid import uuid4
+
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.test import TestCase
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from .city_data import CityDataError
+from .models import MunicipalImportRun, MunicipalSnapshot, PortalAccess
+from .municipal_import import import_dataset, next_refresh
+from .municipal_sources import DATASETS
+
+
+class PropertyIntelligenceTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(username="map-agent")
+        self.admin = user_model.objects.create_superuser(username="city-admin", password="test")
+        PortalAccess.objects.create(user=self.user, role=PortalAccess.Role.READ_ONLY)
+        self.client = APIClient()
+
+    def test_all_datasets_have_dedicated_tables_and_schedules(self):
+        self.assertEqual(MunicipalSnapshot.objects.count(), 12)
+        self.assertEqual(len({source.table._meta.db_table for source in DATASETS.values()}), 12)
+        anchor = datetime(2026, 1, 31, tzinfo=timezone.utc)
+        self.assertEqual(next_refresh(anchor, "daily").day, 1)
+        self.assertEqual(next_refresh(anchor, "weekly").day, 7)
+        self.assertEqual(next_refresh(anchor, "monthly").day, 28)
+
+    @patch("apps.content.municipal_import.PAGE_SIZE", 2)
+    @patch("apps.content.municipal_import.metadata_for", return_value={
+        "columns": [{"fieldName": "location", "dataTypeName": "point"}],
+        "rowsUpdatedAt": 100,
+    })
+    @patch("apps.content.municipal_import.rows")
+    def test_paged_refresh_replaces_snapshot_only_on_complete_import(self, city_rows, metadata):
+        data = [{":id": str(i), "address": f"{i + 10} Main St", "location": {"latitude": "53.5", "longitude": "-113.5"}}
+                for i in range(3)]
+        city_rows.side_effect = [[{"total": "3"}], data[:2], data[2:]]
+        call_command("sync_municipal_data", "--dataset", "parcels")
+        state = MunicipalSnapshot.objects.get(dataset="parcels")
+        generation = state.generation
+        self.assertEqual(state.rows, 3)
+        self.assertEqual(state.geo_rows, 3)
+        self.assertEqual([call.kwargs["$offset"] for call in city_rows.call_args_list[1:]], [0, 2])
+        self.assertTrue(all(call.kwargs["$order"] == ":id" for call in city_rows.call_args_list[1:]))
+        self.assertIsNone(import_dataset("parcels"))
+        self.assertEqual(DATASETS["parcels"].table.objects.get(source_id="0").raw["address"], "10 Main St")
+        city_rows.side_effect = [[{"total": "3"}], data[:2], CityDataError("HTTP 503")]
+        with self.assertRaises(CityDataError):
+            import_dataset("parcels", force=True)
+        state.refresh_from_db()
+        self.assertEqual(state.generation, generation)
+        self.assertEqual(DATASETS["parcels"].table.objects.count(), 3)
+        self.assertEqual(set(MunicipalImportRun.objects.values_list("status", flat=True)), {"Succeeded", "Failed"})
+
+    def seed(self, key, **fields):
+        generation = uuid4()
+        MunicipalSnapshot.objects.update_or_create(
+            dataset=key, defaults={"generation": generation, "rows": 1, "geo_rows": 1},
+        )
+        values = {
+            "source_id": "1", "raw": {}, "geometry": {"type": "Point", "coordinates": [-113.5, 53.5]},
+            "south": 53.5, "west": -113.5, "north": 53.5, "east": -113.5,
+        }
+        return DATASETS[key].table.objects.create(generation=generation, **{**values, **fields})
+
+    def test_address_and_map_read_active_snapshots_with_nearby_zoning(self):
+        self.assertIn(self.client.get("/api/property-intelligence/").status_code, (401, 403))
+        self.client.force_authenticate(self.user)
+        parcel = self.seed("parcels", address="12 Main Street NW", address_key="12 MAIN STREET NW")
+        self.seed("building", address_key="12 MAIN STREET NW", label="Building permit", record_date=date(2025, 2, 3))
+        self.seed("zoning", category="RS", south=53.45, west=-113.6, north=53.6, east=-113.4,
+                  geometry={"type": "Polygon", "coordinates": [[[-113.6, 53.45], [-113.6, 53.6], [-113.4, 53.6], [-113.4, 53.45], [-113.6, 53.45]]]})
+        self.assertEqual(self.client.get("/api/property-intelligence/lookup/", {"q": "12 Main St"}).json()["results"][0]["id"], parcel.id)
+        detail = self.client.get(f"/api/property-intelligence/records/parcels/{parcel.id}/").json()
+        self.assertEqual(detail["sections"]["building"]["count"], 1)
+        self.assertEqual(detail["spatial"]["zoning"]["records"][0]["category"], "RS")
+        self.assertEqual(self.client.get("/api/property-intelligence/layers/parcels/").json()["features"][0]["geometry"]["type"], "Point")
+        self.assertEqual(self.client.get("/api/property-intelligence/layers/parcels/", {"bounds": "53.6,-113.8,53.7,-113.6"}).json()["features"], [])
+        analytics = self.client.get("/api/property-intelligence/analytics/", {"year": 2025}).json()
+        self.assertEqual(analytics["results"]["building"]["months"][0]["count"], 1)
+        self.assertFalse(analytics["results"]["development"]["available"])
+
+    def test_311_map_never_exposes_raw_rows_or_addresses(self):
+        from django.utils import timezone as django_timezone
+        self.seed("requests", address="12 Main Street NW", neighbourhood="Central", category="Pothole",
+                  record_date=django_timezone.localdate(), raw={"contact": "private"}, south=53.503, west=-113.504)
+        self.client.force_authenticate(self.user)
+        body = self.client.get("/api/property-intelligence/layers/requests/").json()
+        record = body["features"][0]
+        self.assertEqual(record["geometry"]["coordinates"], [-113.5, 53.5])
+        self.assertEqual(record["properties"]["count"], 1)
+        self.assertNotIn("private", str(body))
+        self.assertNotIn("12 Main", str(body))
+
+    def test_admin_monitor_lists_datasets_and_can_queue_refresh(self):
+        self.client.force_login(self.admin)
+        url = reverse("admin:content_municipalsnapshot_changelist")
+        self.assertContains(self.client.get(url), "Neighbourhood boundaries")
+        response = self.client.post(url, {"action": "queue_refresh", "_selected_action": ["boundaries"], "index": "0"})
+        self.assertEqual(response.status_code, 302)
+        state = MunicipalSnapshot.objects.get(dataset="boundaries")
+        self.assertIsNotNone(state.refresh_at)
+
+    @patch("apps.content.municipal_admin.rows", return_value=[{":id": "sample"}])
+    @patch("apps.content.municipal_admin.metadata_for", return_value={"columns": [{}]})
+    def test_admin_can_test_city_api_and_review_the_result(self, metadata, rows):
+        self.client.force_login(self.admin)
+        url = reverse("admin:content_municipalsnapshot_changelist")
+        response = self.client.post(url, {"action": "test_api", "_selected_action": ["building"], "index": "0"})
+        self.assertEqual(response.status_code, 302)
+        metadata.assert_called_once_with("24uj-dj8v")
+        rows.assert_called_once()
+        run = MunicipalImportRun.objects.get(dataset="building", kind="API test")
+        self.assertEqual(run.status, "Succeeded")
+        self.assertContains(self.client.get(reverse("admin:content_municipalimportrun_changelist")), "1 sample rows")

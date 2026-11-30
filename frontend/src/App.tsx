@@ -13,6 +13,7 @@ import WelcomeMetrics from './components/WelcomeMetrics';
 import AnnouncementBar from './components/AnnouncementBar';
 import CategoryOverview from './components/shared/CategoryOverview';
 import CityIntelligencePage from './pages/numbers/CityIntelligencePage';
+import PropertyIntelligencePage from './pages/property/PropertyIntelligencePage';
 import MarketPage from './pages/numbers/MarketPage';
 import AgentPage from './pages/numbers/AgentPage';
 import FirmPage from './pages/numbers/FirmPage';
@@ -38,6 +39,7 @@ import ComplianceTipsPage from './pages/compliance/TipsPage';
 import OtherPage from './pages/compliance/OtherPage';
 
 const routes: Record<string, React.ComponentType> = {
+  '/property-intelligence/': PropertyIntelligencePage,
   '/support/': SupportDeskPage,
   '/faq/': FaqPage,
   '/neighbourhoods/intelligence/': IntelligencePage,
@@ -53,6 +55,11 @@ const routes: Record<string, React.ComponentType> = {
 
 const navigation: NavigationGroup[] = [
   { name: 'The Numbers', links: [['Market','/the-numbers/market/'],['City Intelligence','/the-numbers/market/city-intelligence/'],['Agent','/the-numbers/agent/'],['Firm','/the-numbers/firm/'],['Calculators','/the-numbers/calculators/']].map(([name,path]) => ({name,path})) },
+  { name: 'Property Intelligence', links: [
+    { name: 'Interactive Map', path: '/property-intelligence/' },
+    { name: 'Property Lookup', path: '/property-intelligence/?tab=lookup' },
+    { name: 'Development Analytics', path: '/property-intelligence/?tab=analytics' },
+  ] },
   { name: 'Training', links: [['New Agent','/training/new-agent/'],['New Construction','/training/new-construction/'],['On-Going','/training/on-going/']].map(([name,path]) => ({name,path})) },
   { name: 'Resources', links: [['Trade Partners','/resources/trade-partners/'],['Condo','/resources/condo/'],['General','/resources/general/'],['Tips','/resources/tips/'],['News & Events','/resources/news-and-events/'],['Calendar','/resources/calendar/']].map(([name,path]) => ({name,path})) },
   { name: 'Marketing', links: [['Logos','/marketing/logos/'],['Brand Book Summary','/marketing/brand-book-summary/'],['Templates','/marketing/templates/'],['Canva Link','/marketing/canva-link/']].map(([name,path]) => ({name,path})) },
