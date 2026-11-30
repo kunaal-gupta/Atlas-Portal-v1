@@ -4,16 +4,23 @@ import { getAssessmentHistory } from '../api/cityData';
 const currency = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat('en-CA');
 
-function HistoryRecords({ scope, value }: { scope: 'account' | 'neighbourhood'; value: string }) {
+function HistoryRecords({ scope, value, showAvailable = false }: { scope: 'account' | 'neighbourhood'; value: string; showAvailable?: boolean }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof getAssessmentHistory>>>();
   const [error, setError] = useState(false);
   useEffect(() => {
     const request = new AbortController();
-    getAssessmentHistory(scope, value, request.signal)
+    const load = () => getAssessmentHistory(scope, value, request.signal)
       .then(result => { if (!request.signal.aborted) setData(result); })
       .catch(() => { if (!request.signal.aborted) setError(true); });
-    return () => request.abort();
-  }, [scope, value]);
+    const timer = showAvailable ? window.setTimeout(load, 250) : undefined;
+    if (!showAvailable) void load();
+    return () => {
+      window.clearTimeout(timer);
+      request.abort();
+    };
+  }, [scope, value, showAvailable]);
+
+  if (showAvailable && !data?.years.length) return null;
 
   if (error) return <p role="status" className="mt-2 text-xs text-slate-500">Assessment history could not be loaded.</p>;
   if (!data) return <p role="status" className="mt-2 text-xs text-slate-500">Loading assessment history…</p>;
@@ -22,7 +29,7 @@ function HistoryRecords({ scope, value }: { scope: 'account' | 'neighbourhood'; 
 
   const neighbourhood = scope === 'neighbourhood';
   const maximum = Math.max(1, ...data.years.map(year => year.assessed_value));
-  return <div className="mt-2 space-y-2">
+  const records = <div className="mt-2 space-y-2">
     <table className="w-full text-left text-xs">
       <thead><tr className="border-b border-slate-200 dark:border-slate-700">
         <th scope="col" className="pb-1">Year</th>
@@ -44,10 +51,15 @@ function HistoryRecords({ scope, value }: { scope: 'account' | 'neighbourhood'; 
       City historical assessment dataset
     </a>
   </div>;
+  return showAvailable ? <section aria-label="Assessment history" className="mt-2 rounded-md border border-slate-200 px-2 py-1.5 dark:border-slate-700">
+    <h6 className="text-xs font-semibold">Assessment history</h6>
+    {records}
+  </section> : records;
 }
 
-export default function AssessmentHistory({ scope, value }: { scope: 'account' | 'neighbourhood'; value: string }) {
+export default function AssessmentHistory({ scope, value, showAvailable = false }: { scope: 'account' | 'neighbourhood'; value: string; showAvailable?: boolean }) {
   const [open, setOpen] = useState(false);
+  if (showAvailable) return <HistoryRecords key={`${scope}:${value}`} scope={scope} value={value} showAvailable />;
   return <details className="mt-2 rounded-md border border-slate-200 px-2 py-1.5 dark:border-slate-700"
     onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer text-xs font-semibold text-indigo-700 dark:text-indigo-300">Assessment history</summary>
