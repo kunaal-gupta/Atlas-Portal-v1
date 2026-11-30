@@ -7,7 +7,7 @@ from datetime import date
 from xml.sax.saxutils import escape
 
 from django.db import models
-from django.db.models.functions import TruncDate
+from django.db.models.functions import Cast, Substr, TruncDate
 from django.http import StreamingHttpResponse
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -135,12 +135,11 @@ class MunicipalExplorerView(APIView):
             size = int(params.get("size", 25))
             if not 1 <= page <= 1000000 or size not in PAGE_SIZES:
                 raise ValueError
-            if record_id := params.get("record"):
+            record_id = params.get("record")
+            if record_id:
                 rows = rows.filter(pk=int(record_id))
             rows = apply_filters(rows, params, fields)
-            selected = params.get("columns", "").split(",") if params.get("columns") else [
-                name for name, field in fields.items() if column_kind(field) != "geometry"
-            ]
+            selected = params["columns"].split(",") if params.get("columns") else list(fields)
             if not selected or len(set(selected)) != len(selected) or not all(name in fields for name in selected):
                 raise ValueError
         except (ValueError, OverflowError):
@@ -160,8 +159,17 @@ class MunicipalExplorerView(APIView):
 
         start = (page - 1) * size
         internal_fields = ("address", "label", "neighbourhood", "category", "status", "record_date", "amount", "south", "north", "west", "east")
+        previews = {
+            name: f"preview_{name}" for name in selected
+            if not record_id and isinstance(fields[name], models.JSONField)
+        }
+        if previews:
+            rows = rows.annotate(**{
+                alias: Substr(Cast(fields[name].name, models.TextField()), 1, 141)
+                for name, alias in previews.items()
+            })
         page_rows = list(rows.select_related("atlas_record").only(
-            "atlas_record", *(fields[name].name for name in selected),
+            "atlas_record", *(fields[name].name for name in selected if name not in previews),
             *(f"atlas_record__{name}" for name in internal_fields),
         )[start:start + size + 1])
         results = []
@@ -174,7 +182,7 @@ class MunicipalExplorerView(APIView):
                     center = [round(value, 2) for value in center]
             results.append({
                 "record": {**record_summary(record), "center": center, "source": key},
-                "values": {name: getattr(row, fields[name].name) for name in selected},
+                "values": {name: getattr(row, previews.get(name, fields[name].name)) for name in selected},
             })
         return Response({
             "columns": columns, "results": results, "page": page, "has_next": len(page_rows) > size,

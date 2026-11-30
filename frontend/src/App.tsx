@@ -58,7 +58,6 @@ const navigation: NavigationGroup[] = [
   { name: 'Property intelligence', links: [
     { name: 'Map explorer', path: '/property-intelligence/' },
     { name: 'Data explorer', path: '/property-intelligence/?tab=data' },
-    { name: 'Property lookup', path: '/property-intelligence/?tab=lookup' },
     { name: 'Development analytics', path: '/property-intelligence/?tab=analytics' },
   ] },
   { name: 'Training', links: [['New Agent','/training/new-agent/'],['New Construction','/training/new-construction/'],['On-Going','/training/on-going/']].map(([name,path]) => ({name,path})) },
