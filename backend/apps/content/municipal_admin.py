@@ -6,7 +6,7 @@ from uuid import UUID
 from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
-from django.db.models import JSONField, OuterRef, Subquery, TextField
+from django.db.models import JSONField, OuterRef, Q, Subquery, TextField
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -17,7 +17,7 @@ from .city_data import CityDataError, rows
 from .models import MunicipalImportRun, MunicipalSnapshot
 from .municipal_import import claimable_imports, metadata_for, stop_import
 from .municipal_sources import DATASETS
-from .municipal_source_fields import source_fields
+from .municipal_source_fields import MILL_CLASS_FIELDS, distinct_class_values, source_fields
 
 
 @admin.register(MunicipalSnapshot)
@@ -250,5 +250,42 @@ class MunicipalDatasetAdmin(admin.ModelAdmin):
         return False
 
 
-for dataset in DATASETS.values():
-    admin.site.register(dataset.source_table, MunicipalDatasetAdmin)
+class AssessmentClassFilter(admin.SimpleListFilter):
+    template = "admin/content/assessment_class_filter.html"
+    title = "Assessment class"
+    parameter_name = "mill_class_1"
+
+    fields = MILL_CLASS_FIELDS
+
+    def lookups(self, request, model_admin):
+        return [(value, value) for value in distinct_class_values(model_admin.get_queryset(request), self.fields)]
+
+    def queryset(self, request, queryset):
+        value = self.value()
+        return queryset.filter(Q(*(Q(**{field: value}) for field in self.fields), _connector=Q.OR)) if value else queryset
+
+
+class TaxClassFilter(AssessmentClassFilter):
+    title = "Tax class"
+    parameter_name = "tax_class"
+    fields = ("tax_class",)
+
+
+class MunicipalAssessmentAdmin(MunicipalDatasetAdmin):
+    list_filter = (TaxClassFilter, AssessmentClassFilter)
+
+    @admin.display(description="Tax class", ordering="tax_class")
+    def assessment_tax_class(self, obj):
+        return obj.tax_class
+
+    @admin.display(description="Assessment class", ordering="mill_class_1")
+    def assessment_mill_class(self, obj):
+        return " · ".join(dict.fromkeys(value for field in MILL_CLASS_FIELDS if (value := getattr(obj, field)))) or None
+
+    def get_list_display(self, request):
+        columns = [column for column in super().get_list_display(request) if column not in ("tax_class", *MILL_CLASS_FIELDS)]
+        return (*columns, "assessment_tax_class", "assessment_mill_class")
+
+
+for key, dataset in DATASETS.items():
+    admin.site.register(dataset.source_table, MunicipalAssessmentAdmin if key == "assessments" else MunicipalDatasetAdmin)

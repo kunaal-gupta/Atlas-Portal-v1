@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from .city_data import ADDRESS, MAP_LIMIT, assessment_coverage, map_filters, parse_map_bounds
 from .municipal_import import address_key
+from .municipal_source_fields import MILL_CLASS_FIELDS, distinct_class_values
 from .permissions import HasPortalAccess
 from .property_intelligence import area_records, city_url, live_records, snapshots
 
@@ -21,7 +22,9 @@ def assessment_fields(row):
     return {
         "address": row.address, "address_key": row.address_key, "account_number": data.account_number,
         "suite": data.suite, "value": data.assessed_value, "neighbourhood": row.neighbourhood,
-        "ward": data.ward, "garage": data.garage, "assessment_class": data.mill_class_1,
+        "ward": data.ward, "garage": data.garage, "assessment_class": data.mill_class_1, "tax_class": data.tax_class,
+        **({"assessment_class_2": data.mill_class_2} if data.mill_class_2 else {}),
+        **({"assessment_class_3": data.mill_class_3} if data.mill_class_3 else {}),
     }
 
 
@@ -40,15 +43,29 @@ def assessment_summary(records, generation):
     return result
 
 
+def assessment_filter_options(records, generation):
+    key = f"atlas:assessment-filter-options:v2:{generation}"
+    result = cache.get(key)
+    if result is None:
+        result = {
+            "tax_classes": distinct_class_values(records, ("city_data__tax_class",)),
+            "assessment_classes": distinct_class_values(records, tuple(f"city_data__{field}" for field in MILL_CLASS_FIELDS)),
+        }
+        cache.set(key, result, 3600)
+    return result
+
+
 def assessment_points(records, bounds, filters):
     records = area_records(records, bounds).filter(city_data__assessed_value__isnull=False)
-    category = filters["class"]
-    if category == "residential":
-        records = records.filter(city_data__mill_class_1__iexact="Residential")
-    elif category == "non-residential":
-        records = records.filter(Q(city_data__mill_class_1__iexact="Non-residential") |
-                                 Q(city_data__mill_class_1__iexact="Non residential"))
-    for name, field in (("ward", "city_data__ward"), ("neighbourhood", "neighbourhood")):
+    category = filters["class"].casefold()
+    if category != "all":
+        values = ("Non-residential", "Non residential") if category == "non-residential" else (filters["class"],)
+        pattern = "^(?:" + "|".join(re.escape(value) for value in values) + ")$"
+        records = records.filter(Q(
+            *(Q(**{f"city_data__{field}__iregex": pattern}) for field in MILL_CLASS_FIELDS),
+            _connector=Q.OR,
+        ))
+    for name, field in (("ward", "city_data__ward"), ("neighbourhood", "neighbourhood"), ("tax_class", "city_data__tax_class")):
         if name in filters:
             records = records.filter(**{f"{field}__iregex": f"^{re.escape(filters[name])}$"})
     for name, operator in (("min_value", "gte"), ("max_value", "lte")):
@@ -75,7 +92,7 @@ class CurrentAssessmentView(APIView):
                 filters = map_filters(request.query_params)
             except (ValueError, OverflowError):
                 return Response({"detail": "Check the map area, assessment class, and assessed value filters."}, status=400)
-        elif operation != "summary":
+        elif operation not in ("summary", "filters"):
             return Response({"detail": "Unknown assessment request."}, status=404)
 
         states = snapshots()
@@ -93,6 +110,8 @@ class CurrentAssessmentView(APIView):
             ]}
         elif operation == "map":
             result = {**assessment_points(records, bounds, filters), "coverage": coverage}
+        elif operation == "filters":
+            result = assessment_filter_options(records, state.generation)
         else:
             result = assessment_summary(records, state.generation)
         return Response({**result, "year": year, "source_url": city_url(DATASET)})

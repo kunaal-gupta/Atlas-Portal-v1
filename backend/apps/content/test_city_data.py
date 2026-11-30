@@ -44,6 +44,34 @@ class EdmontonDataTests(TestCase):
         self.assertEqual(result.json()["records"][0]["address"], "12 O'BRIEN AVE NW")
         self.assertIn("'12 O''BRIEN AVE NW%'", parse_qs(urlsplit(fetch.call_args.args[0]).query)["$where"][0])
 
+    def test_current_assessment_class_filters_and_tax_class_preview(self):
+        self.client.force_authenticate(self.user)
+        generation = uuid4()
+        MunicipalSnapshot.objects.filter(dataset="assessments").update(generation=generation)
+        for index, (tax_class, assessment_class) in enumerate((("R", "Commercial"), ("NR", "Commercial"), ("NR", "Farmland"))):
+            row = CityAssessment.objects.create(
+                generation=generation, source_id=str(index), address=f"{100 + index} Main Street NW",
+                address_key=f"{100 + index} MAIN STREET NW", south=53.5, north=53.5, west=-113.5, east=-113.5,
+            )
+            CityAssessmentData.objects.create(atlas_record=row, assessed_value=400000, tax_class=tax_class,
+                                               mill_class_1=assessment_class if index != 1 else "Residential",
+                                               mill_class_2="Commercial" if index == 1 else None,
+                                               mill_class_3="Industrial" if index == 1 else None,
+                                               account_number=f"acct-{index}")
+        path = "/api/city-data/assessment/"
+        choices = self.client.get(path + "filters/").json()
+        self.assertEqual(choices["tax_classes"], ["NR", "R"])
+        self.assertEqual(choices["assessment_classes"], ["Commercial", "Farmland", "Industrial", "Residential"])
+        points = self.client.get(path + "map/", {"class": "commercial", "tax_class": "nr"}).json()["points"]
+        self.assertEqual([point["account_number"] for point in points], ["acct-1"])
+        self.assertEqual((points[0]["tax_class"], points[0]["assessment_class_2"]), ("NR", "Commercial"))
+        self.assertEqual(points[0]["assessment_class_3"], "Industrial")
+        industrial = self.client.get(path + "map/", {"class": "industrial"}).json()["points"]
+        self.assertEqual([point["account_number"] for point in industrial], ["acct-1"])
+        lookup = self.client.get(path + "lookup/", {"address": "102 Main Street NW"}).json()["records"]
+        self.assertEqual(lookup[0]["tax_class"], "NR")
+        self.assertEqual(lookup[0]["assessment_class"], "Farmland")
+
     @patch("apps.content.city_data.fetch_json", side_effect=AssertionError("City request"))
     def test_assessments_use_only_the_published_snapshot(self, fetch):
         path = "/api/city-data/assessment/"

@@ -22,7 +22,8 @@ const currency = new Intl.NumberFormat('en-CA', { style: 'currency', currency: '
 const card = 'home-panel min-w-0';
 const fields: Record<string, string> = {
   neighbourhood: 'Neighbourhood', ward: 'Civic ward', account_number: 'Account number', suite: 'Suite',
-  value: 'Municipal assessment', year: 'Assessment year', assessment_class: 'Assessment class',
+  value: 'Municipal assessment', year: 'Assessment year', assessment_class: 'Assessment class', assessment_class_2: 'Assessment class 2',
+  assessment_class_3: 'Assessment class 3', tax_class: 'Tax class',
   plan: 'Plan', block: 'Block', lot: 'Lot', legal_unit: 'Legal unit', legal_description: 'Legal description', lot_area: 'Lot size (as reported)', gross_area: 'Gross building area (as reported)',
   building_type: 'Building type', built_year: 'Year built', garage: 'Garage', object_type: 'Parcel type', status: 'Address status',
   latitude: 'Latitude', longitude: 'Longitude',
@@ -34,7 +35,7 @@ const suiteFields = {
 };
 
 const sentenceCaseFields = new Set([
-  'neighbourhood', 'ward', 'assessment_class', 'building_type', 'object_type', 'status', 'permit_type', 'description',
+  'neighbourhood', 'ward', 'assessment_class', 'assessment_class_2', 'assessment_class_3', 'building_type', 'object_type', 'status', 'permit_type', 'description',
 ]);
 
 const detailRow = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-2 py-1.5';
@@ -106,7 +107,8 @@ function MapPropertyResults({ point, year }: { point: AssessmentPoint; year?: st
   const row: CityRow = {
     address: point.address ?? null, account_number: point.account_number ?? null, suite: point.suite ?? null,
     value: point.value, neighbourhood: point.neighbourhood, ward: point.ward ?? null,
-    assessment_class: point.assessment_class ?? null, garage: point.garage ?? null,
+    assessment_class: point.assessment_class ?? null, assessment_class_2: point.assessment_class_2 ?? null,
+    assessment_class_3: point.assessment_class_3 ?? null, tax_class: point.tax_class ?? null, garage: point.garage ?? null,
     latitude: point.lat, longitude: point.lng,
   };
   useEffect(() => {

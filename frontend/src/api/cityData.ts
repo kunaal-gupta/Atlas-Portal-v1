@@ -45,6 +45,9 @@ export type AssessmentPoint = {
   address?: string;
   ward?: string | null;
   assessment_class?: string | null;
+  assessment_class_2?: string | null;
+  assessment_class_3?: string | null;
+  tax_class?: string | null;
   garage?: string | null;
   suite?: string | null;
 };
@@ -57,6 +60,10 @@ export type AssessmentMapResult = {
   year: string | null;
   source_url: string;
 };
+
+export function getAssessmentFilterOptions(signal: AbortSignal) {
+  return getJson<{ tax_classes: string[]; assessment_classes: string[] }>('/api/city-data/assessment/filters/', signal);
+}
 
 export function getAssessmentMap(bounds: string, filters: Record<string, string>, signal?: AbortSignal) {
   const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== ''));
