@@ -1,0 +1,206 @@
+import { Building2, Construction, FileText, Landmark, LoaderCircle, MapPin, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import {
+  getMunicipalExplorer, getNeighbourhoodPermits,
+  type ExplorerData, type MunicipalRecord, type NeighbourhoodPermit, type NeighbourhoodResearch,
+} from '../api/propertyIntelligence';
+import { neighbourhoodLayers } from './neighbourhoodMapOptions';
+
+const countFormat = new Intl.NumberFormat('en-CA');
+const currency = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
+const dateFormat = new Intl.DateTimeFormat('en-CA', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Edmonton' });
+const action = 'font-semibold text-indigo-700 hover:underline dark:text-indigo-300';
+
+function Loading({ children }: { children: string }) {
+  return <p role="status" className="flex items-center gap-2 py-2 text-xs text-slate-500 dark:text-slate-400">
+    <LoaderCircle aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />{children}
+  </p>;
+}
+
+export function NeighbourhoodPermitList({ name, kind, section, openPermit }: {
+  name: string; kind: NeighbourhoodPermit; section: NeighbourhoodResearch['sections'][string];
+  openPermit: (kind: NeighbourhoodPermit, id: number) => void;
+}) {
+  const heading = useId();
+  const [records, setRecords] = useState<MunicipalRecord[]>(section.records);
+  const [offset, setOffset] = useState<number | null>(section.records.length < section.count ? section.records.length : null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function loadMore() {
+    if (offset === null || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const page = await getNeighbourhoodPermits(name, kind, offset, controller.signal);
+      if (controller.signal.aborted) return;
+      setRecords(current => {
+        const known = new Set(current.map(record => record.id));
+        return [...current, ...page.records.filter(record => !known.has(record.id))];
+      });
+      setOffset(page.next_offset);
+    } catch {
+      if (!controller.signal.aborted) setFailed(true);
+    } finally {
+      if (!controller.signal.aborted) {
+        request.current = null;
+        setLoading(false);
+      }
+    }
+  }
+
+  const { label, colour } = neighbourhoodLayers[kind];
+  return <section aria-labelledby={heading} className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+    <h4 id={heading} className="flex items-center gap-2 text-sm font-semibold">
+      <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: colour }} />
+      <span className="flex-1">{label}</span>{section.available && countFormat.format(section.count)}
+    </h4>
+    {!section.available ? <p className="mt-2 text-xs text-slate-500">City records are unavailable.</p>
+      : !section.count ? <p className="mt-2 text-xs text-slate-500">No matching records.</p>
+      : <>
+        <div className={section.count > 6 ? 'mt-2 max-h-56 overflow-y-auto overscroll-contain' : 'mt-2'}
+          role="region" aria-label={`${label} list`} tabIndex={section.count > 6 ? 0 : undefined}
+          onScroll={event => {
+            const list = event.currentTarget;
+            if (!failed && list.scrollHeight - list.scrollTop - list.clientHeight < 64) void loadMore();
+          }}>
+          <ul className="divide-y divide-slate-100 dark:divide-slate-700">
+            {records.map(record => <li key={record.id}>
+              <button type="button" onClick={() => openPermit(kind, record.id)}
+                className="block min-h-10 w-full rounded px-2 py-1.5 text-left text-xs hover:bg-slate-100 focus-visible:bg-slate-100 dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">
+                <span className="block break-words font-semibold">{record.address || record.label || 'Permit'}</span>
+                <span className="block text-slate-500 dark:text-slate-400">{[record.category, record.record_date, record.status].filter(Boolean).join(' · ')}</span>
+              </button>
+            </li>)}
+          </ul>
+          {loading && <Loading>Loading more permits…</Loading>}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <span aria-live="polite">{failed ? 'More permits could not be loaded.' : `Showing ${countFormat.format(records.length)} of ${countFormat.format(section.count)}`}</span>
+          {offset !== null && !loading && <button type="button" onClick={() => void loadMore()} className={action}>
+            {failed ? 'Retry' : 'Load more'}
+          </button>}
+        </div>
+      </>}
+  </section>;
+}
+
+function formatValue(value: unknown, kind: string, id: string) {
+  if (value == null || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (kind === 'date' && typeof value === 'string' && Number.isFinite(Date.parse(value))) return dateFormat.format(new Date(value));
+  if (typeof value === 'object') return JSON.stringify(value);
+  if (typeof value === 'number' && id === 'construction_value') return currency.format(value);
+  return String(value);
+}
+
+const locationFields = new Set(['latitude', 'longitude', 'location', 'geometry_point', 'point_location']);
+const descriptionFields = ['job_description', 'description_of_development'];
+const summaryFields = ['issue_date', 'permit_date', 'permit_type', 'work_type', 'construction_value', 'permit_class', 'zoning'];
+const fieldLabels: Record<string, string> = {
+  record_id: 'Record ID', row_id: 'Row ID', neighbourhood_id: 'Neighbourhood ID', neighbourhood_numberr: 'Neighbourhood number',
+  zoning_id: 'Zoning ID', zoning_descr: 'Zoning description',
+  warning_type_1: 'Primary heritage designation', warning_type_2: 'Secondary heritage designation',
+  warning_type_3: 'Additional heritage designation', bia: 'BIA', description_of_development: 'Description of development',
+};
+
+function permitFieldLabel(id: string) {
+  return fieldLabels[id] ?? id.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
+}
+
+function PermitFacts({ facts }: { facts: { id: string; value: string }[] }) {
+  return <dl className="grid min-w-0 gap-3 sm:grid-cols-2">
+    {facts.map(({ id, value }) => <div key={id} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 dark:border-slate-700 dark:bg-slate-800/60">
+      <dt className="text-xs font-medium text-slate-600 dark:text-slate-400">{permitFieldLabel(id)}</dt>
+      <dd className="mt-1 whitespace-pre-wrap text-sm font-semibold [overflow-wrap:anywhere]">{value}</dd>
+    </div>)}
+  </dl>;
+}
+
+export type NeighbourhoodRecordKind = NeighbourhoodPermit | 'historic' | 'renewal';
+
+const recordPresentation = {
+  building: { title: 'Building permit', icon: Building2, accent: 'bg-blue-50 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200' },
+  development: { title: 'Development permit', icon: FileText, accent: 'bg-orange-50 text-orange-800 dark:bg-orange-950/50 dark:text-orange-200' },
+  historic: { title: 'Historic resource', icon: Landmark, accent: 'bg-purple-50 text-purple-800 dark:bg-purple-950/50 dark:text-purple-200' },
+  renewal: { title: 'Neighbourhood & alley renewal', icon: Construction, accent: 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200' },
+};
+
+export function NeighbourhoodRecordDialog({ kind, id, close }: { kind: NeighbourhoodRecordKind; id: number; close: () => void }) {
+  const heading = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [data, setData] = useState<ExplorerData | null>();
+  useEffect(() => {
+    const modal = dialog.current;
+    if (modal && !modal.open) modal.showModal();
+    const request = new AbortController();
+    getMunicipalExplorer(kind, { record: String(id) }, request.signal)
+      .then(result => { if (!request.signal.aborted) setData(result); })
+      .catch(() => { if (!request.signal.aborted) setData(null); });
+    return () => request.abort();
+  }, [kind, id]);
+
+  const result = data?.results[0];
+  const { title, icon: Icon, accent } = recordPresentation[kind];
+  const nameField = kind === 'historic' ? 'name_of_historic_resource' : kind === 'renewal' ? 'type' : '';
+  const sourceName = result?.values[nameField];
+  const name = typeof sourceName === 'string' ? sourceName.trim() : '';
+  const address = result?.record.address?.trim();
+  const neighbourhood = result?.record.neighbourhood?.trim();
+  const status = result?.record.status?.trim();
+  const headerFields = new Map([
+    ['address', address], ['building_address', address], ['neighbourhood', neighbourhood],
+    ['status', status], [nameField, name],
+  ]);
+  const facts = result ? (data?.columns ?? []).flatMap(({ id: field, kind: type }) => {
+    const value = result.values[field];
+    if (type === 'geometry' || locationFields.has(field) || (typeof value === 'string' && headerFields.get(field) === value.trim())
+      || value == null || (typeof value === 'string' && ['', '—', '-'].includes(value.trim()))) return [];
+    return [{ id: field, value: formatValue(value, type, field) }];
+  }) : [];
+  const descriptions = facts.filter(fact => descriptionFields.includes(fact.id));
+  const summary = summaryFields.flatMap(field => facts.filter(fact => fact.id === field));
+  const details = facts.filter(fact => !descriptionFields.includes(fact.id) && !summaryFields.includes(fact.id));
+
+  return <dialog ref={dialog} aria-labelledby={heading} onClose={close}
+    className="m-auto max-h-[88dvh] w-[min(94vw,42rem)] max-w-none overflow-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+    <header className="sticky top-0 z-10 border-b border-slate-200 bg-white px-5 py-4 dark:border-slate-700 dark:bg-slate-900 sm:px-6">
+      <div className="flex items-center justify-between gap-3">
+        <h3 id={heading} className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold ${accent}`}>
+          <Icon aria-hidden="true" className="h-4 w-4" />{title}
+        </h3>
+        <button type="button" aria-label="Close record details" onClick={() => dialog.current?.close()}
+          className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+          <X aria-hidden="true" className="h-5 w-5" />
+        </button>
+      </div>
+      {(name || address) && <p className="mt-3 break-words text-xl font-semibold tracking-tight">{name || address}</p>}
+      {name && address && <p className="mt-1 break-words text-sm text-slate-600 dark:text-slate-400">{address}</p>}
+      {(neighbourhood || status) && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+        {neighbourhood && <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+          <MapPin aria-hidden="true" className="h-4 w-4 shrink-0" />{neighbourhood}
+        </span>}
+        {status && <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold dark:bg-slate-800">{status}</span>}
+      </div>}
+    </header>
+    <div className="space-y-5 px-5 py-5 sm:px-6">
+      {data === undefined ? <Loading>Loading record details…</Loading> : !result
+        ? <p role="status" className="text-sm text-slate-500">Record details are unavailable.</p>
+        : <>
+          {descriptions.map(({ id: field, value }) => <section key={field}>
+            <h4 className="mb-1.5 text-sm font-semibold">{permitFieldLabel(field)}</h4>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700 [overflow-wrap:anywhere] dark:text-slate-300">{value}</p>
+          </section>)}
+          {summary.length > 0 && <PermitFacts facts={summary} />}
+          <section className="border-t border-slate-200 pt-4 dark:border-slate-700">
+            <h4 className="mb-2 text-sm font-semibold">Record details</h4>
+            <PermitFacts facts={[{ id: 'record_id', value: String(result.record.id) }, ...details]} />
+          </section>
+        </>}
+    </div>
+  </dialog>;
+}
