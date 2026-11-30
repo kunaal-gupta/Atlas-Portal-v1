@@ -170,6 +170,28 @@ class PropertyIntelligenceTests(TestCase):
         self.assertEqual(analytics["results"]["building"]["months"][0]["count"], 1)
         self.assertFalse(analytics["results"]["development"]["available"])
 
+    def test_address_suggestions_match_partial_queries_and_page_distinct_addresses(self):
+        url = "/api/property-intelligence/address-suggestions/"
+        self.assertIn(self.client.get(url, {"q": "grand"}).status_code, (401, 403))
+        self.client.force_authenticate(self.user)
+        self.assertFalse(self.client.get(url, {"q": "grand"}).json()["available"])
+        record = self.seed("assessments", address="130 Grandisle Road NW", address_key="130 GRANDISLE ROAD NW")
+        table = DATASETS["assessments"].table
+        table.objects.bulk_create([
+            table(generation=record.generation, source_id=str(number), address_key=f"{number} GRANDISLE ROAD NW")
+            for number in range(131, 145)
+        ])
+        table.objects.create(generation=record.generation, source_id="suite", address_key="130 GRANDISLE ROAD NW")
+        self.seed("properties", address_key="130 GRANDISLE ROAD NW")
+        table.objects.create(generation=uuid4(), source_id="staged", address_key="129 GRANDISLE ROAD NW")
+        self.assertEqual(self.client.get(url, {"q": "130 grandisle rd nw"}).json()["addresses"], ["130 GRANDISLE ROAD NW"])
+        self.assertEqual(self.client.get(url, {"q": "130 gr"}).json()["addresses"], ["130 GRANDISLE ROAD NW"])
+        first = self.client.get(url, {"q": "andisle"}).json()
+        second = self.client.get(url, {"q": "andisle", "after": first["next_after"]}).json()
+        self.assertEqual(first["addresses"] + second["addresses"], [f"{number} GRANDISLE ROAD NW" for number in range(130, 145)])
+        self.assertIsNone(second["next_after"])
+        self.assertEqual(self.client.get(url, {"q": "13"}).status_code, 400)
+
     def test_311_map_never_exposes_raw_rows_or_addresses(self):
         from django.utils import timezone as django_timezone
         self.seed("requests", address="12 Main Street NW", neighbourhood="Central", category="Pothole",

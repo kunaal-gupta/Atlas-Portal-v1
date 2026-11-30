@@ -1,9 +1,10 @@
-import { Building2, LoaderCircle, Search } from 'lucide-react';
+import { Building2, LoaderCircle } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAddressContext, getCityData, type AssessmentPoint, type CityResult, type CityRow } from '../../api/cityData';
 import { NeighbourhoodRecordDialog } from '../../components/NeighbourhoodRecords';
 import type { PropertyPin } from '../../components/AssessmentMap';
 import AssessmentHistory, { currentAssessment } from '../../components/AssessmentHistory';
+import PropertyAddressSearch from '../../components/PropertyAddressSearch';
 import PageHeader from '../../components/shared/PageHeader';
 
 const AssessmentMap = lazy(() => import('../../components/AssessmentMap'));
@@ -281,7 +282,6 @@ function PropertySearchResults({ lookup, locate }: {
 }
 
 export default function CityIntelligencePage() {
-  const [address, setAddress] = useState('');
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const searchRequest = useRef<AbortController | null>(null);
   const [searching, setSearching] = useState(false);
@@ -298,37 +298,33 @@ export default function CityIntelligencePage() {
   }, []);
   useEffect(() => () => searchRequest.current?.abort(), []);
 
+  async function searchAddress(streetAddress: string) {
+    searchRequest.current?.abort();
+    const request = new AbortController();
+    searchRequest.current = request;
+    setSearching(true);
+    setLookup(null);
+    setSearchedAddress(addressIdentity(streetAddress));
+    setPinAddress('');
+    await Promise.all([
+      getCityData('assessment', 'lookup', { address: streetAddress }, request.signal).catch(() => null)
+        .then(assessment => {
+          if (!request.signal.aborted) setLookup(current => ({ ...current, assessment }));
+        }),
+      loadContext(streetAddress, request.signal).then(context => {
+        if (!request.signal.aborted) setLookup(current => ({ ...current, ...context }));
+      }),
+    ]);
+    if (request.signal.aborted) return;
+    setSearching(false);
+  }
+
   return (
     <div className="mx-auto max-w-[1600px] space-y-4 px-4 py-4 sm:px-6 lg:px-8">
       <PageHeader category="Market" title="Edmonton City Intelligence" description="Explore Edmonton assessments and look up property details by address." icon={Building2} accent="from-indigo-600 to-indigo-500" />
       <section className={card} aria-labelledby="city-address-heading">
         <h2 id="city-address-heading" className="home-section-title">Assessment and property lookup</h2>
-        <form className="mt-3 flex flex-wrap gap-2" onSubmit={async event => {
-          event.preventDefault();
-          searchRequest.current?.abort();
-          const request = new AbortController();
-          searchRequest.current = request;
-          setSearching(true);
-          setLookup(null);
-          const streetAddress = address.trim();
-          setSearchedAddress(addressIdentity(streetAddress));
-          setPinAddress('');
-          await Promise.all([
-            getCityData('assessment', 'lookup', { address: streetAddress }, request.signal).catch(() => null)
-              .then(assessment => {
-                if (!request.signal.aborted) setLookup(current => ({ ...current, assessment }));
-              }),
-            loadContext(streetAddress, request.signal).then(context => {
-              if (!request.signal.aborted) setLookup(current => ({ ...current, ...context }));
-            }),
-          ]);
-          if (request.signal.aborted) return;
-          setSearching(false);
-        }}>
-          <input required aria-label="Edmonton address" placeholder="Street number and street name" value={address} onChange={event => setAddress(event.target.value)}
-            maxLength={90} className="min-h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900" />
-          <button disabled={searching} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-700 px-3 text-sm font-semibold text-white"><Search className="h-4 w-4" />{searching ? 'Searching…' : 'Search'}</button>
-        </form>
+        <PropertyAddressSearch searching={searching} search={searchAddress} />
       </section>
 
       <Suspense fallback={<p role="status" className={card}>Loading assessment map…</p>}>
