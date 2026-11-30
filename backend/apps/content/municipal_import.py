@@ -1,5 +1,6 @@
 """Stage complete Socrata snapshots and publish only verified imports."""
 
+import logging
 import re
 import unicodedata
 from calendar import monthrange
@@ -11,7 +12,7 @@ from ssl import SSLError
 from time import sleep
 from uuid import uuid4
 
-from django.db import transaction
+from django.db import OperationalError, connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -19,6 +20,8 @@ from .city_data import CityDataError, fetch_json, rows as city_rows
 from .models import MunicipalImportRun, MunicipalSnapshot
 from .municipal_sources import DATASETS
 from .municipal_source_fields import source_fields, source_values
+
+logger = logging.getLogger(__name__)
 
 PAGE_SIZE = 1000
 BULK_TIMEOUT = 30
@@ -197,6 +200,32 @@ def claimable_imports(key, now):
     )
 
 
+def sqlite_lock(error):
+    return (
+        connection.vendor == "sqlite"
+        and isinstance(error, OperationalError)
+        and any(reason in str(error).lower() for reason in ("database is locked", "database table is locked", "database is busy"))
+    )
+
+
+def write_import(operation):
+    """Retry the whole transaction so a partially written page is rolled back."""
+    for attempt in range(4):
+        try:
+            with transaction.atomic():
+                return operation()
+        except OperationalError as error:
+            if not sqlite_lock(error) or attempt == 3:
+                raise
+            sleep(0.25 * 2 ** attempt)
+
+
+def import_error_detail(error):
+    if isinstance(error, (CityDataError, OperationalError)):
+        return str(error)[:750]
+    return type(error).__name__
+
+
 def delete_records(dataset, records):
     dataset.source_table.objects.filter(atlas_record_id__in=records.values("pk")).delete()
     records.delete()
@@ -206,19 +235,33 @@ def import_dataset(key, force=False, progress=None):
     dataset = DATASETS[key]
     fields = source_fields(dataset.source_table)
     now = timezone.now()
-    state, _ = MunicipalSnapshot.objects.get_or_create(dataset=key)
-    claim = claimable_imports(key, now)
-    if not force:
-        claim = claim.filter(Q(refresh_at__isnull=True) | Q(refresh_at__lte=now))
     token = uuid4()
-    if not claim.update(import_token=token, import_started_at=now):
-        return None
-    state.refresh_from_db()
     lease = MunicipalSnapshot.objects.filter(dataset=key, import_token=token)
-    MunicipalImportRun.objects.filter(dataset=key, status="Running", kind="Import").update(
-        status="Failed", finished_at=now, message="The previous importer stopped responding.",
-    )
-    run = MunicipalImportRun.objects.create(dataset=key)
+
+    def begin():
+        # Start with an UPDATE so SQLite acquires the writer lock before reading.
+        claim = claimable_imports(key, now)
+        if not force:
+            claim = claim.filter(Q(refresh_at__isnull=True) | Q(refresh_at__lte=now))
+        if not claim.update(import_token=token, import_started_at=now):
+            _, created = MunicipalSnapshot.objects.get_or_create(
+                dataset=key, defaults={"import_token": token, "import_started_at": now},
+            )
+            if not created:
+                return None
+        state = lease.get()
+        MunicipalImportRun.objects.filter(dataset=key, status="Running", kind="Import").update(
+            status="Failed", finished_at=now, message="The previous importer stopped responding.",
+        )
+        run = MunicipalImportRun.objects.create(
+            dataset=key, rows=state.checkpoint.get("rows", 0), geo_rows=state.checkpoint.get("geo_rows", 0),
+        )
+        return state, run
+
+    started = write_import(begin)
+    if started is None:
+        return None
+    state, run = started
     checkpoint = state.checkpoint
     copied, mappable = checkpoint.get("rows", 0), checkpoint.get("geo_rows", 0)
     try:
@@ -244,12 +287,16 @@ def import_dataset(key, force=False, progress=None):
                 "generation": str(uuid4()), "revision": revision, "total": expected,
                 "rows": 0, "geo_rows": 0, "page_size": PAGE_SIZE,
             }
-            copied = mappable = 0
-            with transaction.atomic():
+
+            def reset_checkpoint():
                 if not lease.update(checkpoint=checkpoint, import_started_at=timezone.now()):
                     raise CityDataError("import lease expired")
                 published = [item for item in (state.generation, state.previous_generation) if item is not None]
                 delete_records(dataset, dataset.table.objects.exclude(generation__in=published))
+                MunicipalImportRun.objects.filter(pk=run.pk).update(rows=0, geo_rows=0)
+
+            write_import(reset_checkpoint)
+            copied = mappable = 0
         generation = checkpoint["generation"]
         page_size = checkpoint["page_size"]
         if progress:
@@ -259,27 +306,37 @@ def import_dataset(key, force=False, progress=None):
             if not source_rows or copied + len(source_rows) > expected:
                 raise CityDataError("upstream record count changed during import")
             batch = [record_for(dataset.table, generation, item, columns, named_columns) for item in source_rows]
+            typed_rows = [source_values(raw, fields) for raw in source_rows]
             updated = {
                 **checkpoint, "rows": copied + len(batch), "page_size": page_size,
                 "geo_rows": mappable + sum(record.geometry is not None for record in batch),
             }
-            with transaction.atomic():
+
+            def stage_page():
                 if not lease.update(checkpoint=updated, import_started_at=timezone.now()):
                     raise CityDataError("import lease expired")
+                # A failed attempt can assign primary keys before the transaction rolls back.
+                for record in batch:
+                    record.pk = None
                 dataset.table.objects.bulk_create(batch, batch_size=250)
                 dataset.source_table.objects.bulk_create([
-                    dataset.source_table(atlas_record_id=record.pk, **source_values(raw, fields))
-                    for record, raw in zip(batch, source_rows, strict=True)
+                    dataset.source_table(atlas_record_id=record.pk, **values)
+                    for record, values in zip(batch, typed_rows, strict=True)
                 ], batch_size=250)
-            if progress and (updated["rows"] // 5000 > copied // 5000 or updated["rows"] == expected):
-                progress(key, updated["rows"], expected)
+                MunicipalImportRun.objects.filter(pk=run.pk).update(rows=updated["rows"], geo_rows=updated["geo_rows"])
+
+            write_import(stage_page)
             checkpoint = updated
+            previous_count = copied
             copied, mappable = checkpoint["rows"], checkpoint["geo_rows"]
+            if progress and (copied // 5000 > previous_count // 5000 or updated["rows"] == expected):
+                progress(key, updated["rows"], expected)
         latest = bulk_call(lambda: metadata_for(dataset.identifier), "City metadata verification")
         if revision != latest.get("rowsUpdatedAt"):
             raise CityDataError("upstream data changed during import")
         finished = timezone.now()
-        with transaction.atomic():
+
+        def publish():
             if not lease.update(
                 generation=generation, previous_generation=state.generation, checkpoint={},
                 rows=copied, geo_rows=mappable, imported_at=finished,
@@ -291,9 +348,12 @@ def import_dataset(key, force=False, progress=None):
                 status="Succeeded", finished_at=finished, rows=copied, geo_rows=mappable,
                 message="Snapshot published.",
             )
+
+        write_import(publish)
     except Exception as error:
-        preserve = isinstance(error, MunicipalFetchError)
-        with transaction.atomic():
+        preserve = isinstance(error, (MunicipalFetchError, OperationalError))
+
+        def record_failure():
             changes = {"import_token": None, "import_started_at": None, "refresh_at": timezone.now() + RETRY_DELAY}
             if not preserve:
                 changes["checkpoint"] = {}
@@ -301,14 +361,20 @@ def import_dataset(key, force=False, progress=None):
             if owned and not preserve:
                 published = [item for item in (state.generation, state.previous_generation) if item is not None]
                 delete_records(dataset, dataset.table.objects.exclude(generation__in=published))
-            reason = str(error)[:750] if isinstance(error, CityDataError) else type(error).__name__
+            reason = import_error_detail(error)
             MunicipalImportRun.objects.filter(pk=run.pk).update(
                 status="Failed", finished_at=timezone.now(), rows=copied, geo_rows=mappable,
                 message=f"{reason}. {copied:,} rows staged." if preserve else reason,
             )
+        try:
+            write_import(record_failure)
+        except OperationalError:
+            logger.exception("Could not update the import log for %s", key)
         raise
 
     if state.previous_generation:
-        with transaction.atomic():
-            delete_records(dataset, dataset.table.objects.filter(generation=state.previous_generation))
+        try:
+            write_import(lambda: delete_records(dataset, dataset.table.objects.filter(generation=state.previous_generation)))
+        except OperationalError:
+            logger.exception("Could not prune an older %s snapshot. The new snapshot is published.", key)
     return copied, mappable
