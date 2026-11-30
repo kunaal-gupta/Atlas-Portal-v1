@@ -3,6 +3,10 @@ from rest_framework.routers import DefaultRouter
 
 from .city_data import EdmontonDataView
 from .neighbourhood_data import EdmontonNeighbourhoodsView
+from .property_intelligence import (
+    MunicipalAnalyticsView, MunicipalLookupView, MunicipalPropertyView,
+    PropertyIntelligenceView, PropertyLayerView,
+)
 from .market_news import EdmontonNewsView
 from .views import (AgentViewSet, CalendarEventDetailView, CalendarEventListView,
                     DocumentViewSet, NewsViewSet, PortalSearchView,
@@ -15,6 +19,11 @@ router.register("agents", AgentViewSet, basename="agent")
 router.register("news", NewsViewSet, basename="news")
 router.register("documents", DocumentViewSet, basename="document")
 urlpatterns = [
+    path("property-intelligence/", PropertyIntelligenceView.as_view()),
+    path("property-intelligence/layers/<str:key>/", PropertyLayerView.as_view()),
+    path("property-intelligence/lookup/", MunicipalLookupView.as_view()),
+    path("property-intelligence/records/<str:key>/<int:pk>/", MunicipalPropertyView.as_view()),
+    path("property-intelligence/analytics/", MunicipalAnalyticsView.as_view()),
     path("city-data/neighbourhoods/", EdmontonNeighbourhoodsView.as_view(), name="edmonton-neighbourhoods"),
     path("city-data/<str:source>/<str:operation>/", EdmontonDataView.as_view(), name="edmonton-data"),
     path("market-news/edmonton/", EdmontonNewsView.as_view(), name="edmonton-news"),

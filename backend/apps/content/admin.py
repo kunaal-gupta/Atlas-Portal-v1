@@ -241,3 +241,5 @@ class NewsAdmin(admin.ModelAdmin):
 admin.site.site_header = "Atlas Administration"
 admin.site.site_title = "Atlas Admin"
 admin.site.index_title = "Content management"
+
+from . import municipal_admin  # noqa: F401

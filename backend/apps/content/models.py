@@ -297,3 +297,107 @@ class SupportUpdate(models.Model):
 
     class Meta:
         ordering = ['created_at', 'id']
+
+
+class MunicipalSnapshot(models.Model):
+    dataset = models.CharField(max_length=24, primary_key=True)
+    generation = models.UUIDField(null=True)
+    previous_generation = models.UUIDField(null=True)
+    imported_at = models.DateTimeField(null=True)
+    refresh_at = models.DateTimeField(null=True, db_index=True)
+    rows = models.PositiveIntegerField(default=0)
+    geo_rows = models.PositiveIntegerField(default=0)
+    metadata = models.JSONField(default=dict)
+    import_token = models.UUIDField(null=True)
+    import_started_at = models.DateTimeField(null=True)
+
+
+class MunicipalRecord(models.Model):
+    generation = models.UUIDField(db_index=True)
+    source_id = models.CharField(max_length=150)
+    raw = models.JSONField()
+    geometry = models.JSONField(null=True)
+    south = models.FloatField(null=True, db_index=True)
+    west = models.FloatField(null=True)
+    north = models.FloatField(null=True)
+    east = models.FloatField(null=True)
+    address = models.CharField(max_length=450, blank=True)
+    address_key = models.CharField(max_length=450, blank=True, db_index=True)
+    neighbourhood = models.CharField(max_length=200, blank=True)
+    label = models.CharField(max_length=250, blank=True)
+    status = models.CharField(max_length=100, blank=True)
+    category = models.CharField(max_length=150, blank=True)
+    record_date = models.DateField(null=True, db_index=True)
+    amount = models.DecimalField(max_digits=18, decimal_places=2, null=True)
+
+    class Meta:
+        abstract = True
+        constraints = [
+            models.UniqueConstraint(fields=["generation", "source_id"], name="%(class)s_source_row"),
+        ]
+        indexes = [
+            models.Index(fields=["generation", "south", "west"], name="%(class)s_area_ix"),
+            models.Index(fields=["generation", "address_key"], name="%(class)s_addr_ix"),
+        ]
+
+
+class CityBoundary(MunicipalRecord):
+    pass
+
+
+class CityParcel(MunicipalRecord):
+    pass
+
+
+class CityBuilding(MunicipalRecord):
+    pass
+
+
+class CityDevelopment(MunicipalRecord):
+    pass
+
+
+class CityZoning(MunicipalRecord):
+    pass
+
+
+class CityOverlay(MunicipalRecord):
+    pass
+
+
+class CitySuite(MunicipalRecord):
+    pass
+
+
+class CityHistoric(MunicipalRecord):
+    pass
+
+
+class CityAssessment(MunicipalRecord):
+    pass
+
+
+class CityProperty(MunicipalRecord):
+    pass
+
+
+class CityRenewal(MunicipalRecord):
+    pass
+
+
+class CityRequest(MunicipalRecord):
+    pass
+
+
+class MunicipalImportRun(models.Model):
+    dataset = models.CharField(max_length=24, db_index=True)
+    kind = models.CharField(max_length=12, default="Import")
+    status = models.CharField(max_length=12, default="Running")
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True)
+    rows = models.PositiveIntegerField(default=0)
+    geo_rows = models.PositiveIntegerField(default=0)
+    message = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-started_at"]
