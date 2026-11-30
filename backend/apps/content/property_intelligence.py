@@ -56,8 +56,8 @@ def area_records(records, bounds):
 
 def active_boundary(row):
     today = timezone.localdate(timezone=EDMONTON)
-    start = getattr(row, "effective_start_date", None)
-    end = getattr(row, "effective_end_date", None)
+    start = getattr(getattr(row, "city_data", None), "effective_start_date", None)
+    end = getattr(getattr(row, "city_data", None), "effective_end_date", None)
     return (end is None or end.astimezone(EDMONTON).date() >= today) and (
         start is None or start.astimezone(EDMONTON).date() <= today
     )
@@ -122,6 +122,8 @@ class PropertyLayerView(APIView):
         if key not in states or not states[key].geo_rows:
             return Response({"detail": "No mappable City snapshot is available for this layer."}, status=503)
         records = area_records(live_records(key, states), bounds)
+        if key == "boundaries":
+            records = records.select_related("city_data")
 
         if key == "requests":
             since = timezone.localdate() - timedelta(days=90)
@@ -172,6 +174,8 @@ class MunicipalLookupView(APIView):
         for key in (*ADDRESS_SOURCES, "boundaries"):
             records = live_records(key, states)
             if key == "boundaries":
+                records = records.select_related("city_data")
+            if key == "boundaries":
                 records = records.filter(Q(label__icontains=query) | Q(neighbourhood__icontains=query))
             else:
                 records = records.filter(Q(address_key=normalized) | Q(address_key__startswith=normalized + " "))
@@ -212,7 +216,9 @@ class MunicipalPropertyView(APIView):
             for dataset in SPATIAL_SOURCES:
                 delta = 0.004 if dataset == "renewal" else 0
                 candidates = area_records(live_records(dataset, states), (lat - delta, lng - delta, lat + delta, lng + delta))
-                matches = [row for row in candidates[:100] if active_boundary(row) and (
+                if dataset == "boundaries":
+                    candidates = candidates.select_related("city_data")
+                matches = [row for row in candidates[:100] if (dataset != "boundaries" or active_boundary(row)) and (
                     dataset == "renewal" or covers(row.geometry, lng, lat)
                 )]
                 spatial[dataset] = {
@@ -229,13 +235,13 @@ class MunicipalPropertyView(APIView):
             dataset: [
                 {"label": label, "value": value}
                 for field, label in fields.items()
-                if isinstance(value := getattr(row, field, row.raw.get(field)), (str, int, float))
+                if isinstance(value := getattr(getattr(row, "city_data", None), field, None), (str, int, float))
             ]
             for dataset, fields in {
-                "properties": {"year_built": "Year built", "building_type": "Building type", "lot_size": "Lot size as reported", "lot_area": "Lot area as reported"},
+                "properties": {"year_built": "Year built", "lot_size": "Lot size as reported", "total_gross_area": "Total gross area as reported"},
                 "assessments": {"assessed_value": "Assessed value", "mill_class_1": "Assessment class", "garage": "Garage"},
             }.items()
-            if address and (row := live_records(dataset, states).filter(address_key=address).order_by("pk").first())
+            if address and (row := live_records(dataset, states).filter(address_key=address).select_related("city_data").order_by("pk").first())
         }
         return Response({
             "property": record_summary(selected), "source_url": city_url(key),

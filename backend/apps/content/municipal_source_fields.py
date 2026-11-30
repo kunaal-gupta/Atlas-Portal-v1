@@ -15,11 +15,7 @@ SOURCE_ALIASES = {"neighbourhood_numberr": "neighbourhood_number"}
 
 @lru_cache(maxsize=None)
 def source_fields(model):
-    from .models import MunicipalRecord
-
-    common = {field.name for field in MunicipalRecord._meta.fields}
-    return tuple(field for field in model._meta.local_fields if not field.primary_key and field.name not in common)
-
+    return tuple(field for field in model._meta.local_fields if not field.primary_key)
 
 def source_values(raw, fields):
     values = {}

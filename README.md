@@ -320,10 +320,10 @@ rather than estimating a historical series from a single snapshot.
 
 Property Intelligence is a top-level Atlas tab with one layered map, address
 lookup, and development analytics. It reads from local database snapshots.
-Each City dataset has a separate table. Datasets with defined schemas store
-new imports in typed columns named after the City API fields. Historic Resources
-uses source JSON pending its field schema. Atlas also maintains indexed address,
-date, and bounding-box fields. Map responses are limited
+Each City dataset has a separate table with its typed City API columns and an
+`atlas_id` primary key. Geometry and location values are stored as JSON in their
+named columns where the City supplies structured values. The importer keeps
+snapshot bookkeeping and indexed map fields in separate internal tables. Map responses are limited
 to the visible Edmonton viewport. The 311 layer shows 90-day counts grouped
 by neighbourhood and category.
 

@@ -316,7 +316,6 @@ class MunicipalSnapshot(models.Model):
 class MunicipalRecord(models.Model):
     generation = models.UUIDField(db_index=True)
     source_id = models.CharField(max_length=150)
-    raw = models.JSONField()
     geometry = models.JSONField(null=True)
     south = models.FloatField(null=True, db_index=True)
     west = models.FloatField(null=True)
@@ -343,6 +342,12 @@ class MunicipalRecord(models.Model):
 
 
 class CityBoundary(MunicipalRecord):
+    pass
+
+
+class CityBoundaryData(models.Model):
+    atlas_record = models.OneToOneField(CityBoundary, on_delete=models.DO_NOTHING, primary_key=True,
+                                  db_column="atlas_id", related_name="city_data")
     name = models.TextField(null=True)
     neighbourhood_number = models.BigIntegerField(null=True)
     descriptive_name = models.TextField(null=True)
@@ -353,12 +358,17 @@ class CityBoundary(MunicipalRecord):
     district = models.TextField(null=True)
     geometry_multipolygon = models.JSONField(null=True)
 
-    class Meta(MunicipalRecord.Meta):
+    class Meta:
         db_table = "Neighbourhood boundaries"
 
 
 class CityParcel(MunicipalRecord):
-    status = models.CharField(max_length=100, blank=True, db_column="atlas_status")
+    pass
+
+
+class CityParcelData(models.Model):
+    atlas_record = models.OneToOneField(CityParcel, on_delete=models.DO_NOTHING, primary_key=True,
+                                  db_column="atlas_id", related_name="city_data")
     sub_address = models.TextField(null=True)
     house_number = models.BigIntegerField(null=True)
     street_name = models.TextField(null=True)
@@ -372,13 +382,17 @@ class CityParcel(MunicipalRecord):
     neighbourhood_number = models.BigIntegerField(null=True)
     neighbourhood_name = models.TextField(null=True)
 
-    class Meta(MunicipalRecord.Meta):
+    class Meta:
         db_table = "Parcel Addresses"
 
 
 class CityBuilding(MunicipalRecord):
-    address = models.CharField(max_length=450, blank=True, db_column="atlas_address")
-    neighbourhood = models.CharField(max_length=200, blank=True, db_column="atlas_neighbourhood")
+    pass
+
+
+class CityBuildingData(models.Model):
+    atlas_record = models.OneToOneField(CityBuilding, on_delete=models.DO_NOTHING, primary_key=True,
+                                  db_column="atlas_id", related_name="city_data")
     row_id = models.TextField(null=True)
     issue_date = models.DateTimeField(null=True)
     permit_number = models.TextField(null=True)
@@ -405,14 +419,17 @@ class CityBuilding(MunicipalRecord):
     geometry_point = models.JSONField(null=True)
     occupancy_granted_date = models.TextField(null=True)
 
-    class Meta(MunicipalRecord.Meta):
+    class Meta:
         db_table = "Building Permits"
 
 
 class CityDevelopment(MunicipalRecord):
-    status = models.CharField(max_length=100, blank=True, db_column="atlas_status")
-    address = models.CharField(max_length=450, blank=True, db_column="atlas_address")
-    neighbourhood = models.CharField(max_length=200, blank=True, db_column="atlas_neighbourhood")
+    pass
+
+
+class CityDevelopmentData(models.Model):
+    atlas_record = models.OneToOneField(CityDevelopment, on_delete=models.DO_NOTHING, primary_key=True,
+                                  db_column="atlas_id", related_name="city_data")
     city_file_number = models.TextField(null=True)
     permit_type = models.TextField(null=True)
     permit_class = models.TextField(null=True)
@@ -433,12 +450,17 @@ class CityDevelopment(MunicipalRecord):
     location = models.JSONField(null=True)
     geometry_point = models.JSONField(null=True)
 
-    class Meta(MunicipalRecord.Meta):
+    class Meta:
         db_table = "Development Permits"
 
 
 class CityZoning(MunicipalRecord):
-    id = models.BigAutoField(primary_key=True, serialize=False, auto_created=True, verbose_name="ID", db_column="atlas_id")
+    pass
+
+
+class CityZoningData(models.Model):
+    atlas_record = models.OneToOneField(CityZoning, on_delete=models.DO_NOTHING, primary_key=True,
+                                  db_column="atlas_id", related_name="city_data")
     city_id = models.BigIntegerField(null=True, db_column="id")
     zoning = models.TextField(null=True)
     description = models.TextField(null=True)
@@ -448,11 +470,17 @@ class CityZoning(MunicipalRecord):
     url = models.TextField(null=True)
     geometry_multipolygon = models.JSONField(null=True)
 
-    class Meta(MunicipalRecord.Meta):
+    class Meta:
         db_table = "Zoning Bylaws"
 
 
 class CityOverlay(MunicipalRecord):
+    pass
+
+
+class CityOverlayData(models.Model):
+    atlas_record = models.OneToOneField(CityOverlay, on_delete=models.DO_NOTHING, primary_key=True,
+                                  db_column="atlas_id", related_name="city_data")
     objectid = models.BigIntegerField(null=True)
     overlay_code = models.TextField(null=True)
     overlay_descr = models.TextField(null=True)
@@ -460,13 +488,17 @@ class CityOverlay(MunicipalRecord):
     special_area = models.BooleanField(null=True)
     geometry_multipolygon = models.JSONField(null=True)
 
-    class Meta(MunicipalRecord.Meta):
+    class Meta:
         db_table = "Zoning Overlays"
 
 
 class CitySuite(MunicipalRecord):
-    address = models.CharField(max_length=450, blank=True, db_column="atlas_address")
-    neighbourhood = models.CharField(max_length=200, blank=True, db_column="atlas_neighbourhood")
+    pass
+
+
+class CitySuiteData(models.Model):
+    atlas_record = models.OneToOneField(CitySuite, on_delete=models.DO_NOTHING, primary_key=True,
+                                  db_column="atlas_id", related_name="city_data")
     job_number = models.TextField(null=True)
     permit_issued_date = models.DateTimeField(null=True)
     permit_type = models.TextField(null=True)
@@ -481,18 +513,43 @@ class CitySuite(MunicipalRecord):
     latitude = models.FloatField(null=True)
     location = models.JSONField(null=True)
 
-    class Meta(MunicipalRecord.Meta):
+    class Meta:
         db_table = "Secondary Suites"
 
 
 class CityHistoric(MunicipalRecord):
+    pass
 
-    class Meta(MunicipalRecord.Meta):
+
+class CityHistoricData(models.Model):
+    atlas_record = models.OneToOneField(CityHistoric, on_delete=models.DO_NOTHING, primary_key=True,
+                                  db_column="atlas_id", related_name="city_data")
+    building_address = models.TextField(null=True)
+    construction_completion_year = models.TextField(null=True)
+    name_of_historic_resource = models.TextField(null=True)
+    neighbourhood = models.TextField(null=True)
+    warning_type_1 = models.TextField(null=True)
+    warning_type_2 = models.TextField(null=True)
+    warning_type_3 = models.TextField(null=True)
+    zoning_id = models.TextField(null=True)
+    zoning_descr = models.TextField(null=True)
+    ward_name = models.TextField(null=True)
+    latitude = models.FloatField(null=True)
+    longitude = models.FloatField(null=True)
+    location = models.JSONField(null=True)
+    geometry_point = models.JSONField(null=True)
+
+    class Meta:
         db_table = "Historic Resources"
 
 
 class CityAssessment(MunicipalRecord):
-    neighbourhood = models.CharField(max_length=200, blank=True, db_column="atlas_neighbourhood")
+    pass
+
+
+class CityAssessmentData(models.Model):
+    atlas_record = models.OneToOneField(CityAssessment, on_delete=models.DO_NOTHING, primary_key=True,
+                                  db_column="atlas_id", related_name="city_data")
     account_number = models.TextField(null=True)
     suite = models.TextField(null=True)
     house_number = models.TextField(null=True)
@@ -513,12 +570,17 @@ class CityAssessment(MunicipalRecord):
     longitude = models.FloatField(null=True)
     point_location = models.JSONField(null=True)
 
-    class Meta(MunicipalRecord.Meta):
+    class Meta:
         db_table = "Property Assessments"
 
 
 class CityProperty(MunicipalRecord):
-    neighbourhood = models.CharField(max_length=200, blank=True, db_column="atlas_neighbourhood")
+    pass
+
+
+class CityPropertyData(models.Model):
+    atlas_record = models.OneToOneField(CityProperty, on_delete=models.DO_NOTHING, primary_key=True,
+                                  db_column="atlas_id", related_name="city_data")
     account_number = models.TextField(null=True)
     suite = models.TextField(null=True)
     house_number = models.TextField(null=True)
@@ -536,25 +598,34 @@ class CityProperty(MunicipalRecord):
     longitude = models.FloatField(null=True)
     point_location = models.JSONField(null=True)
 
-    class Meta(MunicipalRecord.Meta):
+    class Meta:
         db_table = "Property Information"
 
 
 class CityRenewal(MunicipalRecord):
-    neighbourhood = models.CharField(max_length=200, blank=True, db_column="atlas_neighbourhood")
-    geometry = models.JSONField(null=True, db_column="atlas_geometry")
+    pass
+
+
+class CityRenewalData(models.Model):
+    atlas_record = models.OneToOneField(CityRenewal, on_delete=models.DO_NOTHING, primary_key=True,
+                                  db_column="atlas_id", related_name="city_data")
     city_neighbourhood = models.TextField(null=True, db_column="neighbourhood")
     type = models.TextField(null=True)
     construction_year_start = models.TextField(null=True)
     construction_year_end = models.TextField(null=True)
     city_geometry = models.JSONField(null=True, db_column="geometry")
 
-    class Meta(MunicipalRecord.Meta):
+    class Meta:
         db_table = "Neighbourhood & Alley Renewal"
 
 
 class CityRequest(MunicipalRecord):
-    neighbourhood = models.CharField(max_length=200, blank=True, db_column="atlas_neighbourhood")
+    pass
+
+
+class CityRequestData(models.Model):
+    atlas_record = models.OneToOneField(CityRequest, on_delete=models.DO_NOTHING, primary_key=True,
+                                  db_column="atlas_id", related_name="city_data")
     row_id = models.TextField(null=True)
     date_closed = models.DateTimeField(null=True)
     date_created = models.DateTimeField(null=True)
@@ -582,7 +653,7 @@ class CityRequest(MunicipalRecord):
     ward_location = models.JSONField(null=True)
     count = models.BigIntegerField(null=True)
 
-    class Meta(MunicipalRecord.Meta):
+    class Meta:
         db_table = "311 Requests"
 
 

@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
+from django.db import connection
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -50,8 +51,8 @@ class PropertyIntelligenceTests(TestCase):
         self.assertTrue(all(call.kwargs["$order"] == ":id" for call in city_rows.call_args_list[1:]))
         self.assertIsNone(import_dataset("parcels"))
         parcel = DATASETS["parcels"].table.objects.get(source_id="0")
-        self.assertEqual((parcel.house_number, parcel.street_name, parcel.address), (10, "Main St", "10 Main St"))
-        self.assertEqual(parcel.raw, {})
+        self.assertEqual((parcel.city_data.house_number, parcel.city_data.street_name, parcel.address), (10, "Main St", "10 Main St"))
+        self.assertEqual(DATASETS["parcels"].source_table.objects.count(), 3)
         city_rows.side_effect = [[{"total": "3"}], data[:2], *[CityDataError("HTTP 503")] * 3]
         with self.assertRaises(CityDataError):
             import_dataset("parcels", force=True)
@@ -80,23 +81,32 @@ class PropertyIntelligenceTests(TestCase):
         self.assertEqual([call.kwargs["$limit"] for call in rows.call_args_list], [1000, 500, 250])
         self.assertEqual([call.kwargs["$offset"] for call in rows.call_args_list], [2000, 2000, 2000])
 
-    def test_city_source_id_is_stored_separately_from_atlas_primary_key(self):
-        table = DATASETS["zoning"].table
-        raw = {":id": "row-zoning", "id": "850", "zoning": "RS"}
-        for _ in range(2):
-            record_for(table, uuid4(), raw, [], {}).save()
-        self.assertEqual(table.objects.filter(city_id=850, zoning="RS").count(), 2)
-        self.assertFalse(table.objects.filter(pk=850).exists())
+    def test_city_tables_use_source_columns_and_one_primary_key(self):
+        counts = (9, 12, 25, 19, 8, 6, 13, 14, 19, 16, 5, 26)
+        with connection.cursor() as cursor:
+            for dataset, count in zip(DATASETS.values(), counts, strict=True):
+                table = dataset.source_table
+                actual = {field.name for field in connection.introspection.get_table_description(cursor, table._meta.db_table)}
+                expected = {field.column for field in table._meta.local_fields}
+                self.assertEqual(actual, expected)
+                self.assertEqual(len(actual), count + 1)
+                self.assertFalse(actual & {"raw", "generation", "source_id", "address_key"})
 
-    def test_development_file_number_uses_its_full_api_field_name(self):
-        table = DATASETS["development"].table
-        record = record_for(table, uuid4(), {
-            ":id": "row-development", "city_file_number": "00123", "status": "Approved",
-        }, [], {})
-        record.save()
-        self.assertEqual(table.objects.get(pk=record.pk).city_file_number, "00123")
-        self.assertEqual(record.city_status, "Approved")
-        self.assertEqual(table._meta.get_field("city_status").column, "status")
+    @patch("apps.content.municipal_import.metadata_for", return_value={"columns": [], "rowsUpdatedAt": 100})
+    @patch("apps.content.municipal_import.rows")
+    def test_source_fields_are_written_by_a_full_import(self, rows, metadata):
+        examples = {
+            "zoning": ({":id": "zone", "id": "850", "zoning": "RS"}, "city_id", 850),
+            "development": ({":id": "permit", "city_file_number": "00123", "status": "Approved"}, "city_file_number", "00123"),
+            "historic": ({":id": "historic", "building_address": "42 Main St", "warning_type_1": "Inventory"}, "building_address", "42 Main St"),
+        }
+        for key, (raw, field, expected) in examples.items():
+            for _ in range(3):
+                rows.side_effect = [[{"total": "1"}], [raw]]
+                import_dataset(key, force=True)
+            records = DATASETS[key].source_table.objects
+            self.assertEqual(records.count(), 2)
+            self.assertEqual(list(records.values_list(field, flat=True)), [expected, expected])
 
     def seed(self, key, **fields):
         generation = uuid4()
@@ -104,7 +114,7 @@ class PropertyIntelligenceTests(TestCase):
             dataset=key, defaults={"generation": generation, "rows": 1, "geo_rows": 1},
         )
         values = {
-            "source_id": "1", "raw": {}, "geometry": {"type": "Point", "coordinates": [-113.5, 53.5]},
+            "source_id": "1", "geometry": {"type": "Point", "coordinates": [-113.5, 53.5]},
             "south": 53.5, "west": -113.5, "north": 53.5, "east": -113.5,
         }
         return DATASETS[key].table.objects.create(generation=generation, **{**values, **fields})
@@ -129,13 +139,12 @@ class PropertyIntelligenceTests(TestCase):
     def test_311_map_never_exposes_raw_rows_or_addresses(self):
         from django.utils import timezone as django_timezone
         self.seed("requests", address="12 Main Street NW", neighbourhood="Central", category="Pothole",
-                  record_date=django_timezone.localdate(), raw={"contact": "private"}, south=53.503, west=-113.504)
+                  record_date=django_timezone.localdate(), south=53.503, west=-113.504)
         self.client.force_authenticate(self.user)
         body = self.client.get("/api/property-intelligence/layers/requests/").json()
         record = body["features"][0]
         self.assertEqual(record["geometry"]["coordinates"], [-113.5, 53.5])
         self.assertEqual(record["properties"]["count"], 1)
-        self.assertNotIn("private", str(body))
         self.assertNotIn("12 Main", str(body))
 
     def test_admin_monitor_lists_datasets_and_can_queue_refresh(self):

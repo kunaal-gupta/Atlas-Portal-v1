@@ -26,7 +26,7 @@ BULK_MAX_BODY = 32 * 1024 * 1024
 TRANSIENT_HTTP = {"HTTP 408", "HTTP 429", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504"}
 RETRY_DELAY = timedelta(hours=1)
 GEOMETRY_TYPES = {"Point", "MultiPoint", "LineString", "MultiLineString", "Polygon", "MultiPolygon"}
-ADDRESS_FIELDS = ("address", "site_address", "property_address", "parcel_address", "full_address", "location_address", "job_address", "permit_address", "street_address", "address_full")
+ADDRESS_FIELDS = ("address", "site_address", "property_address", "parcel_address", "building_address", "full_address", "location_address", "job_address", "permit_address", "street_address", "address_full")
 DATE_FIELDS = ("issue_date", "issued_date", "permit_issue_date", "permit_date", "issueddate", "date_issued", "permit_issued_date", "date_created", "request_date", "created_date", "received_date", "reported_date", "request_created_date")
 STREET_SUFFIXES = {"AVE": "AVENUE", "ST": "STREET", "RD": "ROAD", "DR": "DRIVE", "BLVD": "BOULEVARD",
                    "CRES": "CRESCENT", "CRT": "COURT", "PL": "PLACE", "TR": "TRAIL", "CL": "CLOSE"}
@@ -107,7 +107,7 @@ def record_for(table, generation, raw, geometry_columns, named_columns):
         address = f"{number} {street}".strip() if number and street else ""
     normalized_address = address_key(address)
     neighbourhood = text(first(row, ("neighbourhood", "neighbourhood_name", "neighborhood_name", "neighborhood", "descriptive_name")), 200)
-    label = text(first(row, ("descriptive_name", "common_name", "project_name", "permit_number", "permit_id", "job_number", "zoning_description", "zone_description", "building_name", "name", "description", "work_description")), 250)
+    label = text(first(row, ("descriptive_name", "common_name", "project_name", "permit_number", "permit_id", "job_number", "zoning_description", "zone_description", "building_name", "name_of_historic_resource", "name", "description", "work_description")), 250)
     category = text(first(row, ("zone", "zone_code", "zoning", "zoning_code", "overlay", "overlay_name", "request_type", "service_name", "service_type", "category", "job_category", "permit_type", "mill_class_1")), 150)
     status = text(first(row, ("status", "permit_status", "project_status", "request_status", "development_status")), 100)
     try:
@@ -119,13 +119,11 @@ def record_for(table, generation, raw, geometry_columns, named_columns):
         amount = amount.quantize(Decimal("0.01")) if amount.is_finite() and abs(amount) < Decimal("1e16") else None
     except InvalidOperation:
         amount = None
-    fields = source_fields(table)
     return table(
-        generation=generation, source_id=source_id, raw={} if fields else raw, geometry=geometry,
+        generation=generation, source_id=source_id, geometry=geometry,
         south=south, west=west, north=north, east=east, address=address,
         address_key=normalized_address[:450], neighbourhood=neighbourhood, label=label,
         status=status, category=category, record_date=record_date, amount=amount,
-        **source_values(raw, fields),
     )
 
 
@@ -199,8 +197,14 @@ def claimable_imports(key, now):
     )
 
 
+def delete_records(dataset, records):
+    dataset.source_table.objects.filter(atlas_record_id__in=records.values("pk")).delete()
+    records.delete()
+
+
 def import_dataset(key, force=False, progress=None):
     dataset = DATASETS[key]
+    fields = source_fields(dataset.source_table)
     now = timezone.now()
     state, _ = MunicipalSnapshot.objects.get_or_create(dataset=key)
     claim = claimable_imports(key, now)
@@ -245,7 +249,7 @@ def import_dataset(key, force=False, progress=None):
                 if not lease.update(checkpoint=checkpoint, import_started_at=timezone.now()):
                     raise CityDataError("import lease expired")
                 published = [item for item in (state.generation, state.previous_generation) if item is not None]
-                dataset.table.objects.exclude(generation__in=published).delete()
+                delete_records(dataset, dataset.table.objects.exclude(generation__in=published))
         generation = checkpoint["generation"]
         page_size = checkpoint["page_size"]
         if progress:
@@ -263,6 +267,10 @@ def import_dataset(key, force=False, progress=None):
                 if not lease.update(checkpoint=updated, import_started_at=timezone.now()):
                     raise CityDataError("import lease expired")
                 dataset.table.objects.bulk_create(batch, batch_size=250)
+                dataset.source_table.objects.bulk_create([
+                    dataset.source_table(atlas_record_id=record.pk, **source_values(raw, fields))
+                    for record, raw in zip(batch, source_rows, strict=True)
+                ], batch_size=250)
             if progress and (updated["rows"] // 5000 > copied // 5000 or updated["rows"] == expected):
                 progress(key, updated["rows"], expected)
             checkpoint = updated
@@ -292,7 +300,7 @@ def import_dataset(key, force=False, progress=None):
             owned = lease.update(**changes)
             if owned and not preserve:
                 published = [item for item in (state.generation, state.previous_generation) if item is not None]
-                dataset.table.objects.exclude(generation__in=published).delete()
+                delete_records(dataset, dataset.table.objects.exclude(generation__in=published))
             reason = str(error)[:750] if isinstance(error, CityDataError) else type(error).__name__
             MunicipalImportRun.objects.filter(pk=run.pk).update(
                 status="Failed", finished_at=timezone.now(), rows=copied, geo_rows=mappable,
@@ -301,5 +309,6 @@ def import_dataset(key, force=False, progress=None):
         raise
 
     if state.previous_generation:
-        dataset.table.objects.filter(generation=state.previous_generation).delete()
+        with transaction.atomic():
+            delete_records(dataset, dataset.table.objects.filter(generation=state.previous_generation))
     return copied, mappable
