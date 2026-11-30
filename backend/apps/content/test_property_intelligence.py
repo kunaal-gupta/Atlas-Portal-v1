@@ -183,9 +183,13 @@ class PropertyIntelligenceTests(TestCase):
         dataset = DATASETS["building"]
         self.seed("building")
         state = MunicipalSnapshot.objects.get(dataset="building")
+        geometry = {"type": "MultiPoint", "coordinates": [[-113.5, 53.5]] * 100}
         for index in range(27):
             row = dataset.table.objects.create(generation=state.generation, source_id=f"public-{index}")
-            dataset.source_table.objects.create(atlas_record=row, city_address=f"Main Street {index:02}", construction_value=index)
+            dataset.source_table.objects.create(
+                atlas_record=row, city_address=f"Main Street {index:02}",
+                construction_value=index, geometry_point=geometry,
+            )
         staged = dataset.table.objects.create(generation=uuid4(), source_id="staged")
         dataset.source_table.objects.create(atlas_record=staged, city_address="Staged record", construction_value=100)
         url = "/api/property-intelligence/data/building/"
@@ -199,6 +203,11 @@ class PropertyIntelligenceTests(TestCase):
         self.assertEqual(len(self.client.get(url, {**filters, "page": 2}).json()["results"]), 2)
         self.assertEqual(self.client.get(url, {"filter_construction_value": "26"}).json()["results"][0]["values"]["address"], "Main Street 26")
         self.assertEqual(self.client.get(url, {"sort": "raw"}).status_code, 400)
+        all_fields = self.client.get(url).json()
+        self.assertEqual(set(all_fields["results"][0]["values"]), {item["id"] for item in all_fields["columns"]})
+        self.assertEqual(len(all_fields["results"][0]["values"]["geometry_point"]), 141)
+        pk = all_fields["results"][0]["record"]["id"]
+        self.assertEqual(self.client.get(url, {"record": pk}).json()["results"][0]["values"]["geometry_point"], geometry)
         for kind in ("csv", "excel"):
             response = self.client.get(url, {**filters, "export": kind})
             exported = b"".join(response.streaming_content).decode()
