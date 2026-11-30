@@ -42,6 +42,23 @@ class EdmontonDataTests(TestCase):
         self.assertEqual(self.client.get(path).json(), response.json())
         self.assertEqual(fetch.call_count, 4)
 
+    @patch("apps.content.city_data.fetch_json")
+    def test_assessment_summary_fetches_every_neighbourhood_page(self, fetch):
+        self.client.force_authenticate(self.user)
+        first_page = [{"neighbourhood": f"Area {index}", "records": "1"} for index in range(1000)]
+        fetch.side_effect = [
+            metadata(neighbourhood="text", assessed_value="number", mill_class_1="text"),
+            [{"records": "1001", "average_assessment": "455000"}],
+            first_page,
+            [{"neighbourhood": "Final area", "records": "1"}],
+        ]
+        response = self.client.get("/api/city-data/assessment/summary/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["neighbourhoods"]), 1001)
+        self.assertEqual(response.json()["neighbourhoods"][-1]["neighbourhood"], "Final area")
+        page_query = parse_qs(urlsplit(fetch.call_args.args[0]).query)
+        self.assertEqual(page_query["$offset"], ["1000"])
+
     @override_settings(EDMONTON_DEVELOPMENT_DATASET="abcd-1234")
     @patch("apps.content.city_data.fetch_json")
     def test_permits_and_address_lookup_validate_input_and_use_supported_columns(self, fetch):

@@ -48,6 +48,7 @@ export const getMunicipalExplorer = (key: string, params: Record<string, string>
   getJson<ExplorerData>(municipalExplorerUrl(key, params), signal);
 
 export type NeighbourhoodResearch = {
+  assessments: { available: boolean; average: number | null; count: number };
   sections: Record<string, { available: boolean; count: number; records: (MunicipalRecord & { period?: string })[] }>;
   requests: { available: boolean; count: number; days: number; categories: { category: string; count: number }[] };
 };

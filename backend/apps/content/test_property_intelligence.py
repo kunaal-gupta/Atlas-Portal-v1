@@ -195,6 +195,19 @@ class PropertyIntelligenceTests(TestCase):
         request = self.seed("requests", neighbourhood="Windermere", address="Private test address", record_date=today)
         DATASETS["requests"].source_table.objects.create(atlas_record=request, service_category="Potholes")
         DATASETS["building"].table.objects.create(generation=uuid4(), source_id="staged", neighbourhood="Windermere")
+        first_assessment = self.seed("assessments", neighbourhood="Windermere")
+        assessment_table = DATASETS["assessments"]
+        assessment_table.source_table.objects.create(
+            atlas_record=first_assessment, mill_class_1="RESIDENTIAL", assessed_value=400000,
+        )
+        for index, (neighbourhood, category, value) in enumerate([
+            ("Windermere", "Residential", 500000), ("Windermere", "Residential", None),
+            ("Windermere", "Non-Residential", 1000000), ("Another neighbourhood", "Residential", 800000),
+        ]):
+            assessment = assessment_table.table.objects.create(
+                generation=first_assessment.generation, source_id=f"assessment-{index}", neighbourhood=neighbourhood,
+            )
+            assessment_table.source_table.objects.create(atlas_record=assessment, mill_class_1=category, assessed_value=value)
         url = "/api/property-intelligence/neighbourhood/"
         self.assertIn(self.client.get(url, {"name": "Windermere"}).status_code, (401, 403))
         self.client.force_authenticate(self.user)
@@ -205,6 +218,21 @@ class PropertyIntelligenceTests(TestCase):
         self.assertEqual(result["sections"]["renewal"]["records"][0]["period"], "2025–2026")
         self.assertEqual(result["requests"]["categories"], [{"category": "Potholes", "count": 1}])
         self.assertNotIn("Private test address", str(result))
+        self.assertEqual(result["assessments"], {"available": True, "average": 450000.0, "count": 2})
+
+    def test_address_context_pairs_published_parcels_and_secondary_suites(self):
+        parcel = self.seed("parcels", address="42 Main Street NW", address_key="42 MAIN STREET NW")
+        suite = self.seed("suites", address="42 Main Street NW", address_key="42 MAIN STREET NW")
+        DATASETS["parcels"].source_table.objects.create(atlas_record=parcel, object_type="Parcel", sub_address="A")
+        DATASETS["suites"].source_table.objects.create(atlas_record=suite, job_number="0001", permit_type="Secondary suite")
+        url = "/api/property-intelligence/address-context/"
+        self.assertIn(self.client.get(url, {"address": "42 Main St"}).status_code, (401, 403))
+        self.client.force_authenticate(self.user)
+        result = self.client.get(url, {"address": "42 Main St"}).json()
+        self.assertEqual(result["parcels"]["records"][0]["object_type"], "Parcel")
+        self.assertEqual(result["suites"]["records"][0]["job_number"], "0001")
+        self.assertEqual(self.client.get(url, {"address": "42 Main St SE"}).json()["suites"]["records"], [])
+        self.assertEqual(self.client.get(url, {"address": "Main Street"}).status_code, 400)
 
     def test_data_explorer_reads_published_rows_and_streams_filtered_exports(self):
         dataset = DATASETS["building"]
