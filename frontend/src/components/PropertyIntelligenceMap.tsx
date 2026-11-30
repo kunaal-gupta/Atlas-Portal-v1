@@ -268,50 +268,50 @@ export default function PropertyIntelligenceMap({ layers, focus, onSelect, activ
   }
 
   return <section ref={viewportPanel} aria-label="Interactive Edmonton property map" className="pi-panel pi-map-panel">
-        <div className="pi-tools pi-map-tools">
-          <button type="button" className="pi-button" aria-pressed={sidebar} onClick={() => setSidebar(value => !value)}><Layers size={16} />Layers</button>
-          {!compactMap && <details className="pi-menu">
-            <summary className="pi-button"><SlidersHorizontal size={16} /><span>{mode === 'Custom map' ? 'Presets' : mode}</span><ChevronDown size={14} /></summary>
-            <div className="pi-menu-body pi-preset-menu" aria-label="Exploration modes">
-              {modes.map(({ name, icon: Icon }, index) => <button type="button" className="pi-button"
-                key={name} aria-pressed={mode === name} onClick={event => {
-                  applyMode(index);
-                  const menu = event.currentTarget.closest('details');
-                  if (menu) menu.open = false;
-                }}><Icon size={16} />{name}</button>)}
-            </div>
-          </details>}
-          <details className="pi-menu" key={filterRevision}>
-            <summary className="pi-button"><SlidersHorizontal size={16} />Permit filters{filterCount > 0 && ` (${filterCount})`}</summary>
-            <form className="pi-menu-body space-y-2" onSubmit={event => {
-              event.preventDefault();
-              const values = new FormData(event.currentTarget);
-              const start = String(values.get('start'));
-              const end = String(values.get('end'));
-              const endInput = event.currentTarget.elements.namedItem('end') as HTMLInputElement;
-              if (start && end && start > end) {
-                endInput.setCustomValidity('Choose an end date on or after the start date.');
-                endInput.reportValidity();
-                return;
-              }
-              setEnabled(current => current.some(key => keysWithClusters.has(key)) ? current : [...current, 'building', 'development']);
-              setPermitFilters({ start, end, status: String(values.get('status')), radius: String(values.get('radius') ?? '') });
+    <div className="pi-tools pi-map-tools">
+      <button type="button" className="pi-button" aria-pressed={sidebar} onClick={() => setSidebar(value => !value)}><Layers size={16} />Layers</button>
+      {!compactMap && <details className="pi-menu">
+        <summary className="pi-button"><SlidersHorizontal size={16} /><span>{mode === 'Custom map' ? 'Presets' : mode}</span><ChevronDown size={14} /></summary>
+        <div className="pi-menu-body pi-preset-menu" aria-label="Exploration modes">
+          {modes.map(({ name, icon: Icon }, index) => <button type="button" className="pi-button"
+            key={name} aria-pressed={mode === name} onClick={event => {
+              applyMode(index);
               const menu = event.currentTarget.closest('details');
               if (menu) menu.open = false;
-            }}>
-              <label>From<input className="pi-input" type="date" name="start" onChange={event => (event.currentTarget.form?.elements.namedItem("end") as HTMLInputElement | null)?.setCustomValidity("")} defaultValue={permitFilters.start} /></label>
-              <label>To<input className="pi-input" type="date" name="end" onChange={event => event.currentTarget.setCustomValidity("")} defaultValue={permitFilters.end} /></label>
-              <label>Permit status<input className="pi-input" name="status" maxLength={100} placeholder="e.g. Approved" defaultValue={permitFilters.status} /></label>
-              <label>Radius from selected location<select className="pi-input" name="radius" defaultValue={permitFilters.radius} disabled={!focus}>
-                <option value="">Any distance in view</option><option value="500">500 m</option><option value="1000">1 km</option><option value="5000">5 km</option>
-              </select></label>
-              {!focus && <p className="pi-muted">Select a search result or table record to set a radius.</p>}
-              <button className="pi-button">Apply filters</button>
-            </form>
-          </details>
-          <details className="pi-menu pi-map-style">
-            <summary className="pi-button"><MapPin size={16} />Map style<ChevronDown size={14} /></summary>
-            <div className="pi-menu-body pi-map-style-menu">
+            }}><Icon size={16} />{name}</button>)}
+        </div>
+      </details>}
+      <details className="pi-menu" key={filterRevision}>
+        <summary className="pi-button"><SlidersHorizontal size={16} />Permit filters{filterCount > 0 && ` (${filterCount})`}</summary>
+        <form className="pi-menu-body space-y-2" onSubmit={event => {
+          event.preventDefault();
+          const values = new FormData(event.currentTarget);
+          const start = String(values.get('start'));
+          const end = String(values.get('end'));
+          const endInput = event.currentTarget.elements.namedItem('end') as HTMLInputElement;
+          if (start && end && start > end) {
+            endInput.setCustomValidity('Choose an end date on or after the start date.');
+            endInput.reportValidity();
+            return;
+          }
+          setEnabled(current => current.some(key => keysWithClusters.has(key)) ? current : [...current, 'building', 'development']);
+          setPermitFilters({ start, end, status: String(values.get('status')), radius: String(values.get('radius') ?? '') });
+          const menu = event.currentTarget.closest('details');
+          if (menu) menu.open = false;
+        }}>
+          <label>From<input className="pi-input" type="date" name="start" onChange={event => (event.currentTarget.form?.elements.namedItem("end") as HTMLInputElement | null)?.setCustomValidity("")} defaultValue={permitFilters.start} /></label>
+          <label>To<input className="pi-input" type="date" name="end" onChange={event => event.currentTarget.setCustomValidity("")} defaultValue={permitFilters.end} /></label>
+          <label>Permit status<input className="pi-input" name="status" maxLength={100} placeholder="e.g. Approved" defaultValue={permitFilters.status} /></label>
+          <label>Radius from selected location<select className="pi-input" name="radius" defaultValue={permitFilters.radius} disabled={!focus}>
+            <option value="">Any distance in view</option><option value="500">500 m</option><option value="1000">1 km</option><option value="5000">5 km</option>
+          </select></label>
+          {!focus && <p className="pi-muted">Select a search result or table record to set a radius.</p>}
+          <button className="pi-button">Apply filters</button>
+        </form>
+      </details>
+      <details className="pi-menu pi-map-style">
+        <summary className="pi-button"><MapPin size={16} />Map style<ChevronDown size={14} /></summary>
+        <div className="pi-menu-body pi-map-style-menu">
           <label htmlFor="atlas-basemap">Basemap</label>
           <select id="atlas-basemap" className="pi-input" value={basemap} onChange={event => {
             const value = event.target.value;
@@ -325,12 +325,12 @@ export default function PropertyIntelligenceMap({ layers, focus, onSelect, activ
             if (!heat) setEnabled(current => [...new Set([...current, 'building', 'development'])]);
             setHeat(value => !value);
           }}>Permit heatmap</button>
-            </div>
-          </details>
-          <button type="button" className="pi-button pi-fullscreen-button" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : viewportPanel.current?.requestFullscreen())?.catch(() => {})}><Maximize size={16} /><span>Fullscreen</span></button>
         </div>
-        <div className="pi-map-view">
-          <div ref={canvas} className="pi-map-canvas" />
+      </details>
+      <button type="button" className="pi-button pi-fullscreen-button" aria-label="Fullscreen" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : viewportPanel.current?.requestFullscreen())?.catch(() => {})}><Maximize size={16} /><span>Fullscreen</span></button>
+    </div>
+    <div className="pi-map-view">
+      <div ref={canvas} className="pi-map-canvas" />
       {sidebar && <aside aria-label="Map layers" className="pi-panel pi-layers">
         <div className="flex items-center justify-between gap-2"><h2 className="pi-title">Explore layers</h2><span className="pi-muted">{enabled.length} selected</span></div>
         {groups.map((group, index) => {
@@ -357,12 +357,12 @@ export default function PropertyIntelligenceMap({ layers, focus, onSelect, activ
         <label className="pi-opacity">Layer opacity <span>{opacity}%</span><input type="range" min={15} max={100} value={opacity} onChange={event => setOpacity(Number(event.target.value))} /></label>
         <button type="button" className="pi-button w-full" onClick={reset}>Reset to default view</button>
       </aside>}
-        </div>
-        <div className="pi-map-footer" aria-live="polite">
-          <span>{loading ? 'Updating map…' : heat ? 'Heatmap of loaded permit records' : 'Select a feature for details'}</span>
-          {tileError && <span>Street tiles are temporarily unavailable.</span>}
-          {!!limited.length && <span>Zoom in for more {limited.map(layer => sentence(layer.label).toLowerCase()).join(', ')}.</span>}
-          {!!errors.length && <button type="button" className="pi-text-button" onClick={() => setRetry(value => value + 1)}>Retry unavailable layers</button>}
-        </div>
-      </section>;
+    </div>
+    <div className="pi-map-footer" aria-live="polite">
+      <span>{loading ? 'Updating map…' : heat ? 'Heatmap of loaded permit records' : 'Select a feature for details'}</span>
+      {tileError && <span>Street tiles are temporarily unavailable.</span>}
+      {!!limited.length && <span>Zoom in for more {limited.map(layer => sentence(layer.label).toLowerCase()).join(', ')}.</span>}
+      {!!errors.length && <button type="button" className="pi-text-button" onClick={() => setRetry(value => value + 1)}>Retry unavailable layers</button>}
+    </div>
+  </section>;
 }

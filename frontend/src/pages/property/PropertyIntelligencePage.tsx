@@ -410,12 +410,12 @@ export default function PropertyIntelligencePage() {
             <summary className="pi-button"><Bookmark size={17} />Saved{saved.length > 0 && <span className="pi-count">{saved.length}</span>}</summary>
             <div className="pi-menu-body space-y-2">
               <h2 className="pi-title">Saved properties</h2>
-          {saved.length ? <div className="pi-tools mt-2">{saved.map(address => <button className={buttonClass} type="button" key={address}
-            onClick={event => { const menu = event.currentTarget.closest('details'); setSavedError(''); setQuery(address); lookupMunicipal(address).then(response => {
-              const record = response.results.find(item => item.address === address);
-              if (record) { choose(record); if (menu) menu.open = false; } else setSavedError('This address is unavailable in the current records.');
-            }).catch(() => setSavedError('This address could not be loaded.')); }}><Bookmark size={15} />{address}</button>)}</div> : <p className="pi-muted">Save a property from its overview to find it in this browser.</p>}
-          {savedError && <p className="pi-muted" role="status">{savedError}</p>}
+              {saved.length ? <div className="pi-tools mt-2">{saved.map(address => <button className={buttonClass} type="button" key={address}
+                onClick={event => { const menu = event.currentTarget.closest('details'); setSavedError(''); setQuery(address); lookupMunicipal(address).then(response => {
+                  const record = response.results.find(item => item.address === address);
+                  if (record) { choose(record); if (menu) menu.open = false; } else setSavedError('This address is unavailable in the current records.');
+                }).catch(() => setSavedError('This address could not be loaded.')); }}><Bookmark size={15} />{address}</button>)}</div> : <p className="pi-muted">Save a property from its overview to find it in this browser.</p>}
+              {savedError && <p className="pi-muted" role="status">{savedError}</p>}
             </div>
           </details>
         </div>
