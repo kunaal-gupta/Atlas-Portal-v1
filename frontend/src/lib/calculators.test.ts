@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateMortgage, calculateCommission, type MortgageInput, type CommissionInput } from './calculators.ts';
+import { calculateMortgage, calculateCommission, calculateSellerProceeds, calculateGST, calculatePricePerSquareFoot, calculateDownPayment, type MortgageInput, type CommissionInput } from './calculators.ts';
 const mortgage: MortgageInput = { price: 500000, downPayment: 100000, rate: 5, amortizationYears: 25, termYears: 5, frequency: 'monthly', compounding: 'semiannual', insurancePremium: 0, extraMonthly: 0, propertyTaxAnnual: 3600, homeInsuranceAnnual: 1200, condoMonthly: 100, utilitiesMonthly: 200 };
 const commission: CommissionInput = { salePrice: 500000, mode: 'tiered', flatRate: 5, threshold: 100000, firstRate: 7, remainingRate: 3, taxRate: 5, listingShare: 50, agentSide: 'listing', agentShare: 80, referralRate: 0, brokerageFee: 100, agentExpenses: 200, mortgagePayoff: 300000, closingCosts: 2000 };
 test('Canadian mortgage reference payment and principal conservation', () => {
@@ -63,4 +63,31 @@ test('only confirmed dates become overdue, at the brokerage date boundary', () =
   assert.equal(announcementStatus({ ...item, deadlineVerified: true }, new Date('2026-10-01T05:59:00Z')).overdue, false);
   assert.equal(announcementStatus({ ...item, deadlineVerified: true }, new Date('2026-10-01T06:00:00Z')).overdue, true);
   assert.equal(announcementStatus({ ...item, deadlineVerified: true, dueDate: '2026-02-31' }).overdue, false);
+});
+
+test('seller proceeds include commission tax, payoff and all closing costs', () => {
+  const input = { salePrice: 500000, commission: 19000, taxRate: 5, mortgagePayoff: 300000, legalFees: 1500, otherCosts: 500 };
+  assert.deepEqual(calculateSellerProceeds(input), { commissionTax: 950, deductions: 321950, net: 178050 });
+  assert.ok(calculateSellerProceeds({ ...input, mortgagePayoff: 500000 }).net < 0);
+});
+
+test('GST can be added to or extracted from a quoted price', () => {
+  assert.deepEqual(calculateGST(500000, 5, false), { tax: 25000, beforeTax: 500000, total: 525000 });
+  assert.deepEqual(calculateGST(525000, 5, true), { tax: 25000, beforeTax: 500000, total: 525000 });
+  assert.equal(calculateGST(500000, 0, true).tax, 0);
+});
+
+test('price per square foot rejects zero and missing area', () => {
+  assert.equal(calculatePricePerSquareFoot(600000, 2000), 300);
+  assert.throws(() => calculatePricePerSquareFoot(600000, 0), /Floor area/);
+  assert.throws(() => calculatePricePerSquareFoot(600000, NaN), /Floor area/);
+});
+
+test('Canadian down payment thresholds, planned financing and shortfall', () => {
+  assert.equal(calculateDownPayment(500000, 5).minimum, 25000);
+  assert.deepEqual(calculateDownPayment(750000, 5), { minimum: 50000, planned: 37500, baseMortgage: 712500, shortfall: 12500 });
+  assert.ok(Math.abs(calculateDownPayment(1499999, 20).minimum - 124999.9) < 0.001);
+  assert.equal(calculateDownPayment(1500000, 20).minimum, 300000);
+  assert.equal(calculateDownPayment(750000, 100).baseMortgage, 0);
+  assert.throws(() => calculateDownPayment(750000, 101), /Planned down payment/);
 });
