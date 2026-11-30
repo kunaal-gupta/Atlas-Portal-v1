@@ -127,6 +127,24 @@ class PropertyIntelligenceTests(TestCase):
         state = MunicipalSnapshot.objects.get(dataset="boundaries")
         self.assertIsNotNone(state.refresh_at)
 
+    @patch("apps.content.municipal_admin.Thread")
+    @patch("apps.content.municipal_admin.subprocess.Popen")
+    def test_admin_sync_now_starts_one_dataset_and_reports_checkpoint(self, popen, thread):
+        self.client.force_login(self.admin)
+        url = reverse("admin:content_municipalsnapshot_sync", args=["parcels"])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url).status_code, 202)
+        self.assertEqual(popen.call_args.args[0][-3:], ["sync_municipal_data", "--dataset", "parcels"])
+        MunicipalSnapshot.objects.filter(dataset="parcels").update(
+            import_token=uuid4(), import_started_at=datetime.now(timezone.utc),
+            checkpoint={"rows": 1200, "total": 3000},
+        )
+        self.assertEqual(self.client.post(url).status_code, 202)
+        popen.assert_called_once()
+        progress = self.client.get(reverse("admin:content_municipalsnapshot_progress")).json()["parcels"]
+        self.assertTrue(progress["running"])
+        self.assertEqual((progress["copied"], progress["total"]), (1200, 3000))
+
     @patch("apps.content.municipal_admin.rows", return_value=[{":id": "sample"}])
     @patch("apps.content.municipal_admin.metadata_for", return_value={"columns": [{}]})
     def test_admin_can_test_city_api_and_review_the_result(self, metadata, rows):

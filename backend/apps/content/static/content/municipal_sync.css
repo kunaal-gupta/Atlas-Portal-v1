@@ -1,0 +1,26 @@
+.municipal-sync {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 9rem;
+}
+
+.municipal-sync .button {
+  justify-self: start;
+}
+
+.municipal-sync progress {
+  width: 100%;
+  height: 0.65rem;
+  accent-color: var(--primary);
+}
+
+.municipal-sync-count,
+.municipal-sync-status {
+  font-size: 0.75rem;
+  color: var(--body-quiet-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.municipal-sync span:empty {
+  display: none;
+}

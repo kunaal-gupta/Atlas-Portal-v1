@@ -1,18 +1,88 @@
+import subprocess
+import sys
+from threading import Thread
+
+from django.conf import settings
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.db.models import OuterRef, Subquery
+from django.http import HttpResponseNotAllowed, JsonResponse
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.urls import reverse
+from django.urls import path, reverse
 from django.utils.html import format_html
 
 from .city_data import CityDataError, rows
 from .models import MunicipalImportRun, MunicipalSnapshot
-from .municipal_import import metadata_for
+from .municipal_import import claimable_imports, metadata_for
 from .municipal_sources import DATASETS
 
 
 @admin.register(MunicipalSnapshot)
 class MunicipalSnapshotAdmin(admin.ModelAdmin):
-    list_display = ("dataset_name", "cadence", "import_status", "last_attempt", "imported_at", "refresh_at", "rows", "geo_rows", "staged_progress", "city_link", "logs")
+    class Media:
+        js = ("content/municipal_sync.js",)
+        css = {"all": ("content/municipal_sync.css",)}
+
+    def get_urls(self):
+        return [
+            path("sync-progress/", self.admin_site.admin_view(self.sync_progress), name="content_municipalsnapshot_progress"),
+            path("<slug:dataset>/sync-now/", self.admin_site.admin_view(self.sync_now), name="content_municipalsnapshot_sync"),
+        ] + super().get_urls()
+
+    def sync_now(self, request, dataset):
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        snapshot = get_object_or_404(MunicipalSnapshot, dataset=dataset)
+        now = timezone.now()
+        queued = claimable_imports(dataset, now).update(refresh_at=now)
+        if not queued:
+            return JsonResponse({"message": "A sync is already starting or running."}, status=202)
+        try:
+            worker = subprocess.Popen(
+                [sys.executable, str(settings.BASE_DIR / "manage.py"), "sync_municipal_data", "--dataset", snapshot.dataset],
+                cwd=settings.BASE_DIR,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            return JsonResponse({"message": "Could not start the worker. The dataset is queued for the scheduler."}, status=503)
+        Thread(target=worker.wait, daemon=True).start()
+        return JsonResponse({"message": "Starting sync…"}, status=202)
+
+    def sync_progress(self, request):
+        if not self.has_view_or_change_permission(request):
+            raise PermissionDenied
+        datasets = {}
+        for snapshot in self.get_queryset(request):
+            checkpoint = snapshot.checkpoint
+            running = bool(snapshot.import_token)
+            datasets[snapshot.dataset] = {
+                "status": self.import_status(snapshot),
+                "attempt": snapshot.last_import_status,
+                "running": running,
+                "published_rows": snapshot.rows,
+                "published_geo_rows": snapshot.geo_rows,
+                "copied": checkpoint.get("rows", 0 if running else snapshot.rows),
+                "total": checkpoint.get("total", snapshot.rows if snapshot.generation and not running else None),
+                "message": snapshot.last_import_message or "",
+                "attempt_id": snapshot.last_import_id,
+            }
+        return JsonResponse(datasets)
+
+    @admin.display(description="Manual sync")
+    def sync_control(self, obj):
+        return format_html(
+            '<div class="municipal-sync" data-dataset="{}" data-progress="{}">'
+            '<button type="button" class="button" data-sync="{}">Sync now</button>'
+            '<progress aria-label="{} import progress" hidden></progress>'
+            '<span class="municipal-sync-count"></span><span class="municipal-sync-status" role="status"></span></div>',
+            obj.dataset, reverse("admin:content_municipalsnapshot_progress"),
+            reverse("admin:content_municipalsnapshot_sync", args=[obj.dataset]), DATASETS[obj.dataset].label,
+        )
+
+    list_display = ("dataset_name", "cadence", "import_status", "last_attempt", "imported_at", "refresh_at", "rows", "geo_rows", "sync_control", "city_link", "logs")
     search_fields = ("dataset",)
     actions = ("queue_refresh", "test_api")
     readonly_fields = ("dataset", "generation", "previous_generation", "imported_at", "refresh_at", "rows", "geo_rows", "metadata", "import_started_at", "staged_progress")
@@ -20,7 +90,17 @@ class MunicipalSnapshotAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         attempts = MunicipalImportRun.objects.filter(dataset=OuterRef("dataset"), kind="Import").order_by("-started_at")
-        return super().get_queryset(request).annotate(last_import_status=Subquery(attempts.values("status")[:1]))
+        queryset = super().get_queryset(request)
+        return queryset.annotate(
+            last_import_status=Subquery(attempts.values("status")[:1]),
+            last_import_message=Subquery(attempts.values("message")[:1]),
+            last_import_id=Subquery(attempts.values("pk")[:1]),
+        )
+
+    def get_list_display(self, request):
+        if self.has_change_permission(request):
+            return self.list_display
+        return tuple("staged_progress" if column == "sync_control" else column for column in self.list_display)
 
     @admin.display(description="Last import")
     def last_attempt(self, obj):

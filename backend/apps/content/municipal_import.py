@@ -190,13 +190,17 @@ def next_refresh(now, cadence):
     return now + timedelta(days=1 if cadence == "daily" else 7)
 
 
+def claimable_imports(key, now):
+    return MunicipalSnapshot.objects.filter(dataset=key).filter(
+        Q(import_token__isnull=True) | Q(import_started_at__lt=now - timedelta(hours=4))
+    )
+
+
 def import_dataset(key, force=False, progress=None):
     dataset = DATASETS[key]
     now = timezone.now()
     state, _ = MunicipalSnapshot.objects.get_or_create(dataset=key)
-    claim = MunicipalSnapshot.objects.filter(dataset=key).filter(
-        Q(import_token__isnull=True) | Q(import_started_at__lt=now - timedelta(hours=4))
-    )
+    claim = claimable_imports(key, now)
     if not force:
         claim = claim.filter(Q(refresh_at__isnull=True) | Q(refresh_at__lte=now))
     token = uuid4()
