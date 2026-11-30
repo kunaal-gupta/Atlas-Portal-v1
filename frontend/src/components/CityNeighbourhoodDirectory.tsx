@@ -417,7 +417,7 @@ export default function CityNeighbourhoodDirectory() {
             </> : <p className="text-sm text-slate-500">No neighbourhoods match your search.</p>)}
           </div>
           {selectedRecord && <NeighbourhoodRecordDialog key={`${selectedRecord.kind}:${selectedRecord.id}`} {...selectedRecord} close={() => setSelectedRecord(null)} />}
-          <MapDataPreview title="Neighbourhood preview">
+          <MapDataPreview title="Neighbourhood preview" fitParent>
             {compare && <NeighbourhoodComparison records={comparedRecords} selected={selected} choose={selectNeighbourhood}
               remove={key => {
                 if (key === selected) selectNeighbourhood('');
