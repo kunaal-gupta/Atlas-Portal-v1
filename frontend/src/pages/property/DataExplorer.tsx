@@ -23,6 +23,7 @@ const preferredColumns: Record<string, string[]> = {
   overlays: ['overlay_code', 'overlay_descr', 'bylaw_no', 'special_area'],
   suites: ['address', 'neighbourhood', 'permit_type', 'permit_issued_date'],
   historic: ['name_of_historic_resource', 'building_address', 'neighbourhood', 'construction_completion_year'],
+  'assessment-history': ['assessment_year', 'account_number', 'house_number', 'street_name', 'assessed_value'],
   assessments: ['house_number', 'street_name', 'neighbourhood', 'assessed_value'],
   properties: ['house_number', 'street_name', 'year_built', 'total_gross_area'],
   renewal: ['neighbourhood', 'type', 'construction_year_start', 'construction_year_end'],
@@ -156,7 +157,7 @@ function DatasetTable({ dataset, onMap, split, toggleSplit, selectedRecord }: {
         </p>
       </div>
       <div className="flex gap-2">
-        <button type="button" className={button} onClick={toggleSplit} aria-pressed={split}><MapPin size={15} />{split ? 'Table only' : 'Map + table'}</button>
+        <button type="button" className={button} disabled={dataset.map_enabled === false && !split} onClick={toggleSplit} aria-pressed={split}><MapPin size={15} />{split ? 'Table only' : 'Map + table'}</button>
         <button type="button" className={button} onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : panel.current?.requestFullscreen())?.catch(() => {})} title="Toggle fullscreen"><Maximize size={15} /><span className="sr-only">Toggle table fullscreen</span></button>
       </div>
     </header>

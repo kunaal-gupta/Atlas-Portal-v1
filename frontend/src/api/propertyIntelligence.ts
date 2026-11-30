@@ -2,7 +2,7 @@ import type { FeatureCollection, Geometry } from 'geojson';
 import { getJson } from './http';
 
 export type MunicipalLayer = {
-  key: string; label: string; group: string; colour: string; cadence: string; source_url: string;
+  key: string; label: string; group: string; colour: string; cadence: string; source_url: string; map_enabled?: boolean;
   imported_at: string | null; rows: number | null; geo_rows: number | null;
 };
 export type MunicipalRecord = {

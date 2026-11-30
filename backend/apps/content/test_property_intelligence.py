@@ -25,12 +25,13 @@ class PropertyIntelligenceTests(TestCase):
         self.client = APIClient()
 
     def test_all_datasets_have_dedicated_tables_and_schedules(self):
-        self.assertEqual(MunicipalSnapshot.objects.count(), 12)
-        self.assertEqual(len({source.table._meta.db_table for source in DATASETS.values()}), 12)
+        self.assertEqual(MunicipalSnapshot.objects.count(), 13)
+        self.assertEqual(len({source.table._meta.db_table for source in DATASETS.values()}), 13)
         anchor = datetime(2026, 1, 31, tzinfo=timezone.utc)
         self.assertEqual(next_refresh(anchor, "daily").day, 1)
         self.assertEqual(next_refresh(anchor, "weekly").day, 7)
         self.assertEqual(next_refresh(anchor, "monthly").day, 28)
+        self.assertEqual(next_refresh(anchor, "annually").year, 2027)
 
     @patch("apps.content.municipal_import.sleep")
     @patch("apps.content.municipal_import.PAGE_SIZE", 2)
@@ -83,7 +84,7 @@ class PropertyIntelligenceTests(TestCase):
         self.assertEqual([call.kwargs["$offset"] for call in rows.call_args_list], [2000, 2000, 2000])
 
     def test_city_tables_use_source_columns_and_one_primary_key(self):
-        counts = (9, 12, 25, 19, 8, 6, 13, 14, 19, 16, 5, 26)
+        counts = (9, 12, 25, 19, 8, 6, 13, 14, 19, 16, 5, 26, 21)
         with connection.cursor() as cursor:
             for dataset, count in zip(DATASETS.values(), counts, strict=True):
                 table = dataset.source_table
@@ -219,6 +220,41 @@ class PropertyIntelligenceTests(TestCase):
         self.assertEqual(result["requests"]["categories"], [{"category": "Potholes", "count": 1}])
         self.assertNotIn("Private test address", str(result))
         self.assertEqual(result["assessments"], {"available": True, "average": 450000.0, "count": 2})
+
+    @patch("apps.content.municipal_import.metadata_for", return_value={"columns": [], "rowsUpdatedAt": 100})
+    @patch("apps.content.municipal_import.rows")
+    def test_historical_import_preserves_source_types(self, rows, metadata):
+        rows.side_effect = [[{"total": "1"}], [{
+            ":id": "history-id", "account_number": "00012", "assessment_year": "2025",
+            "assessed_value": "440000", "tax_class_pct_1": "100.00",
+            "point_location": {"type": "Point", "coordinates": [-113.5, 53.5]},
+        }]]
+        self.assertEqual(import_dataset("assessment-history", force=True), (1, 0))
+        record = DATASETS["assessment-history"].source_table.objects.get()
+        self.assertEqual((record.account_number, record.assessment_year, record.tax_class_pct_1), ("00012", 2025, "100.00"))
+        self.assertEqual(record.point_location["coordinates"], [-113.5, 53.5])
+
+    def test_historical_assessments_use_account_and_year_from_published_snapshot(self):
+        self.client.force_authenticate(self.user)
+        dataset = DATASETS["assessment-history"]
+        record = self.seed("assessment-history")
+        for index, (account, year, value, category, generation) in enumerate([
+            ("00123", 2012, 250000, "Residential", record.generation),
+            ("00123", 2025, 425000, "Residential", record.generation),
+            ("00456", 2025, 375000, "Residential", record.generation),
+            ("00789", 2025, 900000, "Non-Residential", record.generation),
+            ("00123", 2026, 999000, "Residential", uuid4()),
+        ]):
+            row = dataset.table.objects.create(generation=generation, source_id=f"history-{index}")
+            dataset.source_table.objects.create(
+                atlas_record=row, account_number=account, assessment_year=year, neighbourhood_name="WINDERMERE",
+                assessed_value=value, mill_class_1=category,
+            )
+        url = "/api/city-data/assessment-history/"
+        property_years = self.client.get(url, {"account": "00123"}).json()["years"]
+        self.assertEqual([row["assessment_year"] for row in property_years], [2012, 2025])
+        neighbourhood_years = self.client.get(url, {"neighbourhood": "Windermere"}).json()["years"]
+        self.assertEqual(neighbourhood_years[-1], {"assessment_year": 2025, "assessed_value": 400000.0, "count": 2})
 
     def test_address_context_pairs_published_parcels_and_secondary_suites(self):
         parcel = self.seed("parcels", address="42 Main Street NW", address_key="42 MAIN STREET NW")

@@ -342,10 +342,18 @@ text before building the frontend.
 | Daily | Building permits `24uj-dj8v`, development permits `2ccn-pwtu` |
 | Weekly | Boundaries `65fr-66s6`, parcel addresses `ut27-nrpn`, zoning `fixa-tstc`, overlays `6w3s-58pv`, secondary suites `uz9h-ceya`, historic resources `jgsn-dhai`, assessments `q7d6-ambg`, renewal `dtuf-twc2`, 311 `q7ua-agfg` |
 | Monthly | Property information `dkk9-cj3x` |
+| Annually | Historical property assessments `qi6a-xuwt` |
+
+Historical property assessments use their own table and schedule. City
+Intelligence matches property history by City assessment account number.
+Neighbourhood Intelligence shows annual residential averages and the number
+of assessments behind each average. Browse historical source fields in Data
+Explorer or Django Admin. The initial historical sync is a full paginated
+import of the City's multi-year dataset.
 
 Run Django migrations before importing. From `backend/`, the first import is
 `python manage.py sync_municipal_data`. The command processes due datasets in
-SODA2 pages of up to 1,000 rows across all 12 datasets, ordered by stable row
+SODA2 pages of up to 1,000 rows across all 13 datasets, ordered by stable row
 ID with an explicit offset. The importer reduces page size on timeouts and
 oversized responses and saves progress after each page. A retry resumes a staged
 copy when its upstream row count and update timestamp still match. Run

@@ -30,6 +30,7 @@ export const citySourceLabels: Record<CitySource, string> = {
 };
 
 export type AssessmentPoint = {
+  account_number?: string | null;
   lat: number;
   lng: number;
   value: number | string | null;
@@ -83,4 +84,17 @@ export function neighbourhoodName(record: CityNeighbourhood) {
 
 export function neighbourhoodKey(record: CityNeighbourhood) {
   return `${record.number}:${record.start_date}:${record.name}`;
+}
+
+type AssessmentHistoryResult = {
+  available: boolean;
+  source_url: string;
+  imported_at: string | null;
+  years: { assessment_year: number; assessed_value: number; count?: number }[];
+};
+
+export function getAssessmentHistory(scope: 'account' | 'neighbourhood', value: string, signal?: AbortSignal) {
+  return getJson<AssessmentHistoryResult>(
+    `/api/city-data/assessment-history/?${new URLSearchParams({ [scope]: value })}`, signal,
+  );
 }

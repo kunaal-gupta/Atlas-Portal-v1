@@ -669,6 +669,47 @@ class CityRequestData(models.Model):
         verbose_name_plural = "311 requests"
 
 
+class CityHistoricalAssessment(MunicipalRecord):
+    class Meta(MunicipalRecord.Meta):
+        indexes = []
+
+
+class CityHistoricalAssessmentData(models.Model):
+    atlas_record = models.OneToOneField(
+        CityHistoricalAssessment, on_delete=models.DO_NOTHING, primary_key=True,
+        db_column="atlas_id", related_name="city_data",
+    )
+    account_number = models.TextField(null=True)
+    assessment_year = models.BigIntegerField(null=True)
+    suite = models.TextField(null=True)
+    house_number = models.TextField(null=True)
+    street_name = models.TextField(null=True)
+    legal_description = models.TextField(null=True)
+    latitude = models.FloatField(null=True)
+    longitude = models.FloatField(null=True)
+    point_location = models.JSONField(null=True)
+    neighbourhood_name = models.TextField(null=True)
+    year_built = models.BigIntegerField(null=True)
+    garage = models.TextField(null=True)
+    zoning = models.TextField(null=True)
+    lot_size = models.FloatField(null=True)
+    assessed_value = models.FloatField(null=True)
+    mill_class_1 = models.TextField(null=True)
+    tax_class_pct_1 = models.TextField(null=True)
+    mill_class_2 = models.TextField(null=True)
+    tax_class_pct_2 = models.TextField(null=True)
+    mill_class_3 = models.TextField(null=True)
+    tax_class_pct_3 = models.TextField(null=True)
+
+    class Meta:
+        db_table = "Property Assessment Data (Historical)"
+        verbose_name_plural = "Historical property assessments"
+        indexes = [
+            models.Index(fields=["account_number", "assessment_year"], name="city_history_account_year"),
+            models.Index(fields=["neighbourhood_name", "assessment_year"], name="city_history_area_year"),
+        ]
+
+
 class MunicipalImportRun(models.Model):
     dataset = models.CharField(max_length=24, db_index=True)
     kind = models.CharField(max_length=12, default="Import")
