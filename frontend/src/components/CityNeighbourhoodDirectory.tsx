@@ -2,10 +2,10 @@ import { Columns2, List, LoaderCircle, Map, MapPin, Search, X } from 'lucide-rea
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getNeighbourhoods, neighbourhoodKey, neighbourhoodName, type CityNeighbourhood } from '../api/cityData';
 
-import { getNeighbourhoodResearch, type NeighbourhoodResearch, type NeighbourhoodPermit } from '../api/propertyIntelligence';
+import { getNeighbourhoodResearch, type NeighbourhoodResearch } from '../api/propertyIntelligence';
 import { boundaryDefaults, neighbourhoodLayers, type NeighbourhoodActivitySelection, type NeighbourhoodLayer } from './neighbourhoodMapOptions';
 
-import { NeighbourhoodPermitDialog, NeighbourhoodPermitList } from './NeighbourhoodPermits';
+import { NeighbourhoodRecordDialog, NeighbourhoodPermitList, type NeighbourhoodRecordKind } from './NeighbourhoodRecords';
 import AssessmentHistory from './AssessmentHistory';
 import MapDataPreview from './shared/MapDataPreview';
 
@@ -18,7 +18,7 @@ const controls = 'rounded-md px-3 py-2 text-sm font-semibold hover:bg-slate-100 
 const currentYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Edmonton', year: 'numeric' }).format());
 const source = 'https://data.edmonton.ca/d/65fr-66s6';
 
-function LocalActivity({ name, openPermit }: { name: string; openPermit: (kind: NeighbourhoodPermit, id: number) => void }) {
+function LocalActivity({ name, openRecord }: { name: string; openRecord: (kind: NeighbourhoodRecordKind, id: number) => void }) {
   const [result, setResult] = useState<NeighbourhoodResearch>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -35,7 +35,7 @@ function LocalActivity({ name, openPermit }: { name: string; openPermit: (kind: 
   const groups = (['historic', 'renewal', 'building', 'development'] as const).map(key => {
     const section = result.sections[key];
     if (key === 'building' || key === 'development') {
-      return <NeighbourhoodPermitList key={key} name={name} kind={key} section={section} openPermit={openPermit} />;
+      return <NeighbourhoodPermitList key={key} name={name} kind={key} section={section} openPermit={openRecord} />;
     }
     return <section key={key} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
       <h4 className="flex items-baseline justify-between gap-2 text-sm font-semibold">
@@ -44,8 +44,11 @@ function LocalActivity({ name, openPermit }: { name: string; openPermit: (kind: 
       {!section.available ? <p className="mt-2 text-xs text-slate-500">City records are unavailable.</p>
         : !section.count ? <p className="mt-2 text-xs text-slate-500">No matching records.</p>
         : <ul className="mt-2 space-y-2 text-xs">{section.records.map(record => <li key={record.id}>
-          <p className="font-medium">{record.label || record.address || record.category || 'City record'}</p>
-          <p className="text-slate-500 dark:text-slate-400">{[record.address !== record.label && record.label ? record.address : '', record.category !== record.label ? record.category : '', record.period || record.record_date, record.status].filter(Boolean).join(' · ')}</p>
+          <button type="button" onClick={() => openRecord(key, record.id)}
+            className="block w-full rounded px-2 py-1.5 text-left hover:bg-slate-100 focus-visible:bg-slate-100 dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">
+            <span className="block font-semibold">{record.label || record.address || record.category || 'City record'}</span>
+            <span className="block text-slate-500 dark:text-slate-400">{[record.address !== record.label && record.label ? record.address : '', record.category !== record.label ? record.category : '', record.period || record.record_date, record.status].filter(Boolean).join(' · ')}</span>
+          </button>
         </li>)}</ul>}
       {section.count > section.records.length && <p className="mt-2 text-xs text-slate-500">Showing {section.records.length} records</p>}
     </section>;
@@ -228,15 +231,15 @@ export default function CityNeighbourhoodDirectory() {
   const changeFilter = (setter: (value: string) => void, value: string) => { setter(value); setPage(0); };
   const input = 'min-h-9 w-full rounded-md border border-slate-200 bg-transparent px-2 text-sm dark:border-slate-700';
   const [selected, setSelected] = useState('');
-  const [permit, setPermit] = useState<{ kind: NeighbourhoodPermit; id: number } | null>(null);
-  const openPermit = useCallback((kind: NeighbourhoodPermit, id: number) => setPermit({ kind, id }), []);
+  const [selectedRecord, setSelectedRecord] = useState<{ kind: NeighbourhoodRecordKind; id: number } | null>(null);
+  const openRecord = useCallback((kind: NeighbourhoodRecordKind, id: number) => setSelectedRecord({ kind, id }), []);
   const selectActivity = useCallback((selection: NeighbourhoodActivitySelection) => {
-    if ((selection.layer === 'building' || selection.layer === 'development') && selection.record.id != null) {
-      openPermit(selection.layer, selection.record.id);
+    if (selection.layer !== 'requests' && selection.record.id != null) {
+      openRecord(selection.layer, selection.record.id);
     } else {
       setActivity(selection);
     }
-  }, [openPermit]);
+  }, [openRecord]);
   const [activity, setActivity] = useState<NeighbourhoodActivitySelection | null>(null);
   const [compare, setCompare] = useState(false);
   const [comparison, setComparison] = useState<string[]>([]);
@@ -413,7 +416,7 @@ export default function CityNeighbourhoodDirectory() {
               </div>}
             </> : <p className="text-sm text-slate-500">No neighbourhoods match your search.</p>)}
           </div>
-          {permit && <NeighbourhoodPermitDialog key={`${permit.kind}:${permit.id}`} {...permit} close={() => setPermit(null)} />}
+          {selectedRecord && <NeighbourhoodRecordDialog key={`${selectedRecord.kind}:${selectedRecord.id}`} {...selectedRecord} close={() => setSelectedRecord(null)} />}
           <MapDataPreview title="Neighbourhood preview">
             {compare && <NeighbourhoodComparison records={comparedRecords} selected={selected} choose={selectNeighbourhood}
               remove={key => {
@@ -454,7 +457,7 @@ export default function CityNeighbourhoodDirectory() {
                 </div>)}
               </dl>
               {activeRecord.description && <p className="mt-2 text-sm leading-relaxed">{activeRecord.description}</p>}
-              <LocalActivity key={selected} name={activeRecord.name || neighbourhoodName(activeRecord)} openPermit={openPermit} />
+              <LocalActivity key={selected} name={activeRecord.name || neighbourhoodName(activeRecord)} openRecord={openRecord} />
             </section> : !activity && <p className="text-sm text-slate-500 dark:text-slate-400">
               Select a neighbourhood to see its boundary details and local activity.
             </p>}
