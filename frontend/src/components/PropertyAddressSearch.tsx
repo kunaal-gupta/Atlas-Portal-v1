@@ -2,11 +2,11 @@ import { LoaderCircle, MapPin, Search } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { getAddressSuggestions } from '../api/cityData';
 
-export default function PropertyAddressSearch({ searching, search }: {
-  searching: boolean; search: (address: string) => void;
+export default function PropertyAddressSearch({ searching, search, initialAddress = '' }: {
+  initialAddress?: string; searching: boolean; search: (address: string) => void;
 }) {
   const id = useId();
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(initialAddress);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [suggestions, setSuggestions] = useState<string[]>([]);
