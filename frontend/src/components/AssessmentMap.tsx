@@ -501,7 +501,7 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
               {result && <a href={result.source_url} target="_blank" rel="noreferrer" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300">City of Edmonton dataset</a>}
             </div>
           </div>
-          <MapDataPreview title="Assessment preview">
+          <MapDataPreview title="Assessment preview" fitParent>
             {property ? <section aria-label="Map property details" className="space-y-2">
               {selection && <button type="button" className="text-sm font-semibold text-indigo-700 dark:text-indigo-300"
                 onClick={() => { setSelection(null); setHovered(null); }}>Clear selection</button>}
