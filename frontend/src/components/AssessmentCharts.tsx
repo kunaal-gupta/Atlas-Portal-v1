@@ -1,8 +1,7 @@
 import type { AssessmentMapResult } from '../api/cityData';
+import type { AssessmentView } from '../lib/cityIntelligenceRoute';
 
 export const money = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 });
-export const viewNames = ['Map', 'Bar chart', 'Column chart', 'Pie chart', 'Timeline chart', 'Histogram', 'Combo chart', 'Scatter chart', 'Table'] as const;
-export type AssessmentView = (typeof viewNames)[number];
 const palette = ['#087f91', '#e39238', '#5477a2', '#9b6289', '#788349', '#627984'];
 
 type Group = { label: string; count: number; total: number; valued: number };

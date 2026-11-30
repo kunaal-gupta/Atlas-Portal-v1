@@ -4,6 +4,7 @@ import { getAddressContext, getCityData, type AssessmentPoint, type CityResult, 
 import { NeighbourhoodRecordDialog } from '../../components/NeighbourhoodRecords';
 import type { PropertyPin } from '../../components/AssessmentMap';
 import AssessmentHistory, { currentAssessment } from '../../components/AssessmentHistory';
+import { readCityIntelligenceRoute, updateCityIntelligenceRoute, type CityIntelligenceRoute } from '../../lib/cityIntelligenceRoute';
 import PropertyAddressSearch from '../../components/PropertyAddressSearch';
 import PageHeader from '../../components/shared/PageHeader';
 
@@ -307,6 +308,16 @@ function PropertySearchResults({ lookup, locate }: {
 }
 
 export default function CityIntelligencePage() {
+  const [restoredRoute, setRestoredRoute] = useState(() => ({ version: 0, route: readCityIntelligenceRoute(window.location) }));
+  useEffect(() => {
+    const restore = () => setRestoredRoute(current => ({ version: current.version + 1, route: readCityIntelligenceRoute(window.location) }));
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
+  return <CityIntelligenceWorkspace key={restoredRoute.version} initialRoute={restoredRoute.route} />;
+}
+
+function CityIntelligenceWorkspace({ initialRoute }: { initialRoute: CityIntelligenceRoute }) {
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const searchRequest = useRef<AbortController | null>(null);
   const [searching, setSearching] = useState(false);
@@ -323,7 +334,8 @@ export default function CityIntelligencePage() {
   }, []);
   useEffect(() => () => searchRequest.current?.abort(), []);
 
-  async function searchAddress(streetAddress: string) {
+  const searchAddress = useCallback(async (streetAddress: string, updateUrl = true) => {
+    if (updateUrl) updateCityIntelligenceRoute({ view: 'Map', address: streetAddress });
     searchRequest.current?.abort();
     const request = new AbortController();
     searchRequest.current = request;
@@ -342,25 +354,29 @@ export default function CityIntelligencePage() {
     ]);
     if (request.signal.aborted) return;
     setSearching(false);
-  }
+  }, []);
+
+  useEffect(() => {
+    if (initialRoute.address) void searchAddress(initialRoute.address, false);
+  }, [initialRoute, searchAddress]);
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-4 px-4 py-4 sm:px-6 lg:px-8">
       <PageHeader category="Market" title="Edmonton City Intelligence" description="Explore Edmonton assessments and look up property details by address." icon={Building2} accent="from-indigo-600 to-indigo-500" />
       <section className={card} aria-labelledby="city-address-heading">
         <h2 id="city-address-heading" className="home-section-title">Assessment and property lookup</h2>
-        <PropertyAddressSearch searching={searching} search={searchAddress} />
+        <PropertyAddressSearch initialAddress={initialRoute.address} searching={searching} search={searchAddress} />
       </section>
 
       <Suspense fallback={<p role="status" className={card}>Loading assessment map…</p>}>
-        <AssessmentMap searchPin={searchPin} onSelect={clearLookup} renderProperty={(point, year) => point.address
+        <AssessmentMap initialRoute={initialRoute} searchPin={searchPin} onSelect={clearLookup} renderProperty={(point, year) => point.address
           ? <MapPropertyResults key={JSON.stringify([point.account_number, point.address, point.suite, point.lat, point.lng])} point={point} year={year} />
           : null} preview={(searching || lookup) ? <section aria-label="Address search results" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm font-semibold">Address search results</h4>
-              <button type="button" onClick={clearLookup} className="text-xs font-semibold text-indigo-700 underline dark:text-indigo-300">Clear search</button>
+              <button type="button" onClick={() => { clearLookup(); updateCityIntelligenceRoute({ address: '' }); }} className="text-xs font-semibold text-indigo-700 underline dark:text-indigo-300">Clear search</button>
             </div>
-            {lookup && (!searching || Object.values(lookup).some(result => result?.records?.length)) && <PropertySearchResults lookup={lookup} locate={!searching && pins.size > 1 ? { pins, choose: setPinAddress } : undefined} />}
+            {lookup && (!searching || Object.values(lookup).some(result => result?.records?.length)) && <PropertySearchResults lookup={lookup} locate={!searching && pins.size > 1 ? { pins, choose: key => { setPinAddress(key); updateCityIntelligenceRoute({ view: 'Map', address: key }); } } : undefined} />}
             {searching && <PendingPropertyFields labels={[
               ...(lookup?.assessment === undefined ? ['Municipal assessment'] : []),
               ...(lookup?.property === undefined ? contextFieldLabels : []),

@@ -1,4 +1,5 @@
 import { ChevronDown, Menu, X } from 'lucide-react';
+import { cityIntelligencePath } from '../../lib/cityIntelligenceRoute';
 import { useEffect, useRef, useState } from 'react';
 
 export interface NavigationGroup { name: string; links: { name: string; path: string }[] }
@@ -10,7 +11,8 @@ export default function Sidebar({ groups }: { groups: NavigationGroup[] }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigation = useRef<HTMLElement>(null);
   const mobileToggle = useRef<HTMLButtonElement>(null);
-  const path = window.location.pathname;
+  const pathname = window.location.pathname;
+  const path = pathname.startsWith(cityIntelligencePath) ? cityIntelligencePath : pathname;
   const activeGroup = groups.find(group => categoryPath(group) === path || group.links.some(link => link.path === path));
 
   useEffect(() => {

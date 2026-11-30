@@ -9,7 +9,8 @@ import {
   getAssessmentMap, getNeighbourhoods, neighbourhoodKey, neighbourhoodName,
   type AssessmentMapResult, type AssessmentPoint, type CityNeighbourhood,
 } from '../api/cityData';
-import AssessmentCharts, { money, viewNames, type AssessmentView } from './AssessmentCharts';
+import { emptyFilters, readCityIntelligenceRoute, updateCityIntelligenceRoute, viewNames, type AssessmentView, type CityIntelligenceRoute } from '../lib/cityIntelligenceRoute';
+import AssessmentCharts, { money } from './AssessmentCharts';
 import AssessmentHistory, { currentAssessment } from './AssessmentHistory';
 import MapDataPreview from './shared/MapDataPreview';
 import 'leaflet/dist/leaflet.css';
@@ -36,7 +37,6 @@ function assessmentBounds(map: L.Map) {
   return Number(south) < Number(north) && Number(west) < Number(east) ? [south, west, north, east].join(',') : null;
 }
 
-const emptyFilters = { class: 'all', ward: '', min_value: '', max_value: '' };
 const defaults = {
   aggregation: 'none', colour: '#e67824', colourBy: 'none', resize: 'none', opacity: 85, size: 10,
   shape: 'filled', hover: true, singular: 'Record', plural: 'Records', title: 'address',
@@ -276,8 +276,8 @@ function drawPropertyPin(map: L.Map, pin: PropertyPin) {
   return () => { marker.remove(); };
 }
 
-export default function AssessmentMap({ preview, searchPin, onSelect, renderProperty }: {
-  preview: ReactNode; searchPin?: PropertyPin; onSelect: () => void; renderProperty: (point: AssessmentPoint, year?: string | null) => ReactNode;
+export default function AssessmentMap({ preview, searchPin, onSelect, renderProperty, initialRoute }: {
+  initialRoute: CityIntelligenceRoute; preview: ReactNode; searchPin?: PropertyPin; onSelect: () => void; renderProperty: (point: AssessmentPoint, year?: string | null) => ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -286,7 +286,12 @@ export default function AssessmentMap({ preview, searchPin, onSelect, renderProp
   const [hovered, setHovered] = useState<AssessmentPoint | null>(null);
   const select = useCallback((selected: AssessmentSelection) => {
     setSelection(selected);
-    if (selected.kind === 'property') setView('Map');
+    if (selected.kind === 'property') {
+      setView('Map');
+      updateCityIntelligenceRoute({ view: 'Map', address: selected.point.address ?? '' });
+    } else {
+      updateCityIntelligenceRoute({ address: '' });
+    }
     onSelect();
   }, [onSelect]);
   const hasPreview = Boolean(preview);
@@ -296,20 +301,29 @@ export default function AssessmentMap({ preview, searchPin, onSelect, renderProp
       setHovered(null);
     }
   }, [hasPreview]);
-  const [view, setView] = useState<AssessmentView>('Map');
+  const [view, setView] = useState<AssessmentView>(initialRoute.neighbourhood ? 'Map' : initialRoute.view);
+  const restoredNeighbourhood = useRef(false);
   const pinnedProperty = searchPin ?? (selection?.kind === 'property' ? selection.point : null);
-  const [filters, setFilters] = useState(emptyFilters);
-  const [query, setQuery] = useState<{ bounds: string | null; filters: typeof emptyFilters }>({ bounds: null, filters: emptyFilters });
+  const [filters, setFilters] = useState(initialRoute.filters);
+  const [query, setQuery] = useState<{ bounds: string | null; filters: typeof emptyFilters }>({ bounds: null, filters: initialRoute.filters });
   const [neighbourhood, setNeighbourhood] = useState<CityNeighbourhood | null>(null);
-  const [options, setOptions] = useState(defaults);
+  const [options, setOptions] = useState({ ...defaults, aggregation: initialRoute.aggregation });
   const [result, setResult] = useState<AssessmentMapResult | null>(null);
   const [regions, setRegions] = useState<CityNeighbourhood[] | null>();
   const [boundaryAttempt, setBoundaryAttempt] = useState(0);
   const boundaryLayer = useRef<L.GeoJSON | null>(null);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
-  const setOption = <K extends keyof typeof defaults,>(key: K, value: (typeof defaults)[K]) =>
+  const setOption = <K extends keyof typeof defaults,>(key: K, value: (typeof defaults)[K]) => {
     setOptions(current => ({ ...current, [key]: value }));
+    if (key === 'aggregation' && typeof value === 'string') updateCityIntelligenceRoute({ aggregation: value });
+  };
+
+  const clearProperty = () => {
+    setSelection(null);
+    setHovered(null);
+    updateCityIntelligenceRoute({ address: '' });
+  };
 
   useEffect(() => {
     if (!container.current) return;
@@ -328,7 +342,7 @@ export default function AssessmentMap({ preview, searchPin, onSelect, renderProp
     if (!map) return;
     if (searchPin) {
       searchReturnView.current ??= { center: map.getCenter(), zoom: map.getZoom() };
-      setView('Map');
+      if (readCityIntelligenceRoute(window.location).view === 'Map') setView('Map');
       map.setView([searchPin.lat, searchPin.lng], Math.max(15, map.getZoom()), { animate: false });
     } else if (searchReturnView.current) {
       const { center, zoom } = searchReturnView.current;
@@ -337,9 +351,7 @@ export default function AssessmentMap({ preview, searchPin, onSelect, renderProp
     }
   }, [searchPin]);
 
-  const chooseNeighbourhood = useCallback((region: CityNeighbourhood | null) => {
-    searchReturnView.current = null;
-    onSelect();
+  const applyNeighbourhood = useCallback((region: CityNeighbourhood | null) => {
     const map = mapRef.current;
     if (map && region?.boundary) {
       const bounds = L.geoJSON(region.boundary).getBounds();
@@ -353,7 +365,32 @@ export default function AssessmentMap({ preview, searchPin, onSelect, renderProp
     setResult(null);
     setError(false);
     setQuery(current => ({ ...current, bounds: region && map ? assessmentBounds(map) : null }));
-  }, [onSelect]);
+  }, []);
+
+  const chooseNeighbourhood = useCallback((region: CityNeighbourhood | null) => {
+    searchReturnView.current = null;
+    onSelect();
+    setView('Map');
+    applyNeighbourhood(region);
+    updateCityIntelligenceRoute({ view: 'Map', neighbourhood: region?.name || '', address: '' });
+  }, [applyNeighbourhood, onSelect]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || regions === undefined || !initialRoute.neighbourhood || restoredNeighbourhood.current) return;
+    restoredNeighbourhood.current = true;
+    const name = initialRoute.neighbourhood.toLocaleUpperCase('en-CA');
+    const region = regions?.find(record => record.name.toLocaleUpperCase('en-CA') === name
+      || neighbourhoodName(record).toLocaleUpperCase('en-CA') === name);
+    if (region) {
+      applyNeighbourhood(region);
+      if (searchPin) {
+        searchReturnView.current = { center: map.getCenter(), zoom: map.getZoom() };
+        map.setView([searchPin.lat, searchPin.lng], Math.max(15, map.getZoom()), { animate: false });
+      }
+    }
+    setView(initialRoute.view);
+  }, [applyNeighbourhood, initialRoute, regions, searchPin]);
 
   useEffect(() => {
     let active = true;
@@ -448,6 +485,7 @@ export default function AssessmentMap({ preview, searchPin, onSelect, renderProp
     const map = mapRef.current;
     const bounds = map && view === 'Map' ? assessmentBounds(map) : query.bounds;
     setQuery({ bounds: bounds ?? query.bounds ?? '', filters: nextFilters });
+    updateCityIntelligenceRoute({ filters: nextFilters });
   };
 
   return (
@@ -465,7 +503,6 @@ export default function AssessmentMap({ preview, searchPin, onSelect, renderProp
               <label className="block">Neighbourhood
                 <select value={neighbourhood ? neighbourhoodKey(neighbourhood) : ''} className={inputClass}
                   disabled={!regions?.length} onChange={event => {
-                    setView('Map');
                     chooseNeighbourhood(regions?.find(region => neighbourhoodKey(region) === event.target.value) ?? null);
                   }}>
                   <option value="">Select on the map or choose here</option>
@@ -516,7 +553,14 @@ export default function AssessmentMap({ preview, searchPin, onSelect, renderProp
             <label className="mt-2 block text-xs">Region simplification level <span className="float-right">{options.simplify}</span><input className="w-full" type="range" min="0" max="5" step="0.5" value={options.simplify} onChange={event => setOption('simplify', Number(event.target.value))} /></label>
           </details>
           <button type="button" className="pb-3 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => {
-            chooseNeighbourhood(null); setFilters(emptyFilters); setQuery({ bounds: null, filters: emptyFilters }); setOptions(defaults); setView('Map');
+            searchReturnView.current = null;
+            onSelect();
+            applyNeighbourhood(null);
+            setFilters(emptyFilters);
+            setQuery({ bounds: null, filters: emptyFilters });
+            setOptions(defaults);
+            setView('Map');
+            updateCityIntelligenceRoute({ view: 'Map', neighbourhood: '', address: '', filters: emptyFilters, aggregation: 'none' });
           }}>Reset settings</button>
         </aside>
 
@@ -528,7 +572,7 @@ export default function AssessmentMap({ preview, searchPin, onSelect, renderProp
                   {viewNames.map(name => {
                     const Icon = viewIcons[name];
                     return <button key={name} type="button" title={name} aria-label={name} aria-pressed={view === name}
-                      onClick={() => setView(name)}
+                      onClick={() => { setView(name); updateCityIntelligenceRoute({ view: name }); }}
                       className="inline-grid h-11 w-11 place-items-center rounded-lg text-slate-600 transition-colors hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 aria-pressed:bg-indigo-100 aria-pressed:text-indigo-800 dark:text-slate-300 dark:hover:bg-indigo-950 dark:hover:text-indigo-200 dark:aria-pressed:bg-indigo-950 dark:aria-pressed:text-indigo-200">
                       <Icon aria-hidden="true" className="h-5 w-5" />
                     </button>;
@@ -571,9 +615,9 @@ export default function AssessmentMap({ preview, searchPin, onSelect, renderProp
           <MapDataPreview title="Assessment preview" fitParent>
             {property ? <section aria-label="Map property details" className="space-y-2">
               {selection && <button type="button" className="text-sm font-semibold text-indigo-700 dark:text-indigo-300"
-                onClick={() => { setSelection(null); setHovered(null); }}>{neighbourhood && result ? 'Back to properties' : 'Clear selection'}</button>}
+                onClick={clearProperty}>{neighbourhood && result ? 'Back to properties' : 'Clear selection'}</button>}
               {property}
-            </section> : selection ? <AssessmentSelectionPreview selection={selection} year={result?.year} clear={() => setSelection(null)} />
+            </section> : selection ? <AssessmentSelectionPreview selection={selection} year={result?.year} clear={clearProperty} />
               : preview ?? (!showPropertyList && !mapLoadingLabel && view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">{neighbourhood ? 'Hover over a property for a preview or click to keep its details open.' : 'Select a neighbourhood or search for an address.'}</p>)}
             {showPropertyList && <NeighbourhoodPropertyList name={neighbourhoodName(neighbourhood)} points={result.points}
               choose={point => select({ kind: 'property', point })} />}
