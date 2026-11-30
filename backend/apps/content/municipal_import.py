@@ -155,8 +155,10 @@ def retryable(error):
     return isinstance(error, (OSError, HTTPException)) and not isinstance(error, SSLError)
 
 
-def bulk_call(operation, stage, *, shrink_page=False):
+def bulk_call(operation, stage, *, shrink_page=False, check_lease=None):
     for attempt in range(3):
+        if check_lease is not None:
+            check_lease()
         try:
             return operation()
         except (CityDataError, OSError, HTTPException) as error:
@@ -168,7 +170,7 @@ def bulk_call(operation, stage, *, shrink_page=False):
             sleep(2 ** attempt)
 
 
-def fetch_page(identifier, offset, page_size):
+def fetch_page(identifier, offset, page_size, check_lease=None):
     def request():
         return rows(identifier, **{
             "$select": "*,:id", "$order": ":id", "$limit": page_size, "$offset": offset,
@@ -177,7 +179,7 @@ def fetch_page(identifier, offset, page_size):
     while True:
         try:
             return bulk_call(
-                request, f"City rows at offset {offset:,}", shrink_page=page_size > 1,
+                request, f"City rows at offset {offset:,}", shrink_page=page_size > 1, check_lease=check_lease,
             ), page_size
         except TimeoutError:
             pass
@@ -221,6 +223,27 @@ def write_import(operation):
             if not sqlite_lock(error) or attempt == 3:
                 raise
             sleep(0.25 * 2 ** attempt)
+
+
+def stop_import(key, token):
+    now = timezone.now()
+
+    def stop():
+        stopped = MunicipalSnapshot.objects.filter(dataset=key, import_token=token).update(
+            import_token=None, import_started_at=None,
+            refresh_at=next_refresh(now, DATASETS[key].schedule),
+        )
+        if stopped:
+            MunicipalImportRun.objects.filter(dataset=key, kind="Import", status="Running").update(
+                status="Cancelled", finished_at=now, message="Stopped by an administrator. Staged progress was kept.",
+            )
+        return bool(stopped)
+
+    return write_import(stop)
+
+
+class ImportLeaseLost(Exception):
+    pass
 
 
 def import_error_detail(error):
@@ -267,8 +290,13 @@ def import_dataset(key, force=False, progress=None):
     state, run = started
     checkpoint = state.checkpoint
     copied, mappable = checkpoint.get("rows", 0), checkpoint.get("geo_rows", 0)
+
+    def check_lease():
+        if not lease.exists():
+            raise ImportLeaseLost
+
     try:
-        metadata = bulk_call(lambda: metadata_for(dataset.identifier), "City metadata")
+        metadata = bulk_call(lambda: metadata_for(dataset.identifier), "City metadata", check_lease=check_lease)
         columns = [
             col["fieldName"] for col in metadata["columns"]
             if isinstance(col, dict) and isinstance(col.get("fieldName"), str)
@@ -279,7 +307,10 @@ def import_dataset(key, force=False, progress=None):
             re.sub(r"[^a-z0-9]+", "_", str(col.get("name") or "").lower()).strip("_"): col["fieldName"]
             for col in metadata["columns"] if isinstance(col, dict) and isinstance(col.get("fieldName"), str)
         }
-        totals = bulk_call(lambda: rows(dataset.identifier, **{"$select": "count(*) as total"}), "City row count")
+        totals = bulk_call(
+            lambda: rows(dataset.identifier, **{"$select": "count(*) as total"}),
+            "City row count", check_lease=check_lease,
+        )
         expected = int(totals[0]["total"]) if len(totals) == 1 and "total" in totals[0] else -1
         if expected < 0:
             raise CityDataError("missing upstream row count")
@@ -293,7 +324,7 @@ def import_dataset(key, force=False, progress=None):
 
             def reset_checkpoint():
                 if not lease.update(checkpoint=checkpoint, import_started_at=timezone.now()):
-                    raise CityDataError("import lease expired")
+                    raise ImportLeaseLost
                 published = [item for item in (state.generation, state.previous_generation) if item is not None]
                 delete_records(dataset, dataset.table.objects.exclude(generation__in=published))
                 MunicipalImportRun.objects.filter(pk=run.pk).update(rows=0, geo_rows=0)
@@ -305,7 +336,8 @@ def import_dataset(key, force=False, progress=None):
         if progress:
             progress(key, copied, expected)
         while copied < expected:
-            source_rows, page_size = fetch_page(dataset.identifier, copied, page_size)
+            source_rows, page_size = fetch_page(dataset.identifier, copied, page_size, check_lease)
+            check_lease()
             if not source_rows or copied + len(source_rows) > expected:
                 raise CityDataError("upstream record count changed during import")
             batch = [record_for(dataset.table, generation, item, columns, named_columns, map_enabled=dataset.map_enabled)
@@ -318,7 +350,7 @@ def import_dataset(key, force=False, progress=None):
 
             def stage_page():
                 if not lease.update(checkpoint=updated, import_started_at=timezone.now()):
-                    raise CityDataError("import lease expired")
+                    raise ImportLeaseLost
                 # A failed attempt can assign primary keys before the transaction rolls back.
                 for record in batch:
                     record.pk = None
@@ -335,7 +367,7 @@ def import_dataset(key, force=False, progress=None):
             copied, mappable = checkpoint["rows"], checkpoint["geo_rows"]
             if progress and (copied // 5000 > previous_count // 5000 or updated["rows"] == expected):
                 progress(key, updated["rows"], expected)
-        latest = bulk_call(lambda: metadata_for(dataset.identifier), "City metadata verification")
+        latest = bulk_call(lambda: metadata_for(dataset.identifier), "City metadata verification", check_lease=check_lease)
         if revision != latest.get("rowsUpdatedAt"):
             raise CityDataError("upstream data changed during import")
         finished = timezone.now()
@@ -347,13 +379,15 @@ def import_dataset(key, force=False, progress=None):
                 refresh_at=next_refresh(finished, dataset.schedule), metadata=latest,
                 import_token=None, import_started_at=None,
             ):
-                raise CityDataError("import lease expired")
+                raise ImportLeaseLost
             MunicipalImportRun.objects.filter(pk=run.pk).update(
                 status="Succeeded", finished_at=finished, rows=copied, geo_rows=mappable,
                 message="Snapshot published.",
             )
 
         write_import(publish)
+    except ImportLeaseLost:
+        return None
     except Exception as error:
         preserve = isinstance(error, (MunicipalFetchError, OperationalError))
 
@@ -362,7 +396,9 @@ def import_dataset(key, force=False, progress=None):
             if not preserve:
                 changes["checkpoint"] = {}
             owned = lease.update(**changes)
-            if owned and not preserve:
+            if not owned:
+                return False
+            if not preserve:
                 published = [item for item in (state.generation, state.previous_generation) if item is not None]
                 delete_records(dataset, dataset.table.objects.exclude(generation__in=published))
             reason = import_error_detail(error)
@@ -370,8 +406,10 @@ def import_dataset(key, force=False, progress=None):
                 status="Failed", finished_at=timezone.now(), rows=copied, geo_rows=mappable,
                 message=f"{reason}. {copied:,} rows staged." if preserve else reason,
             )
+            return True
         try:
-            write_import(record_failure)
+            if not write_import(record_failure):
+                return None
         except OperationalError:
             logger.exception("Could not update the import log for %s", key)
         raise

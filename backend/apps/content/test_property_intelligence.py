@@ -367,6 +367,43 @@ class PropertyIntelligenceTests(TestCase):
         self.assertTrue(progress["running"])
         self.assertEqual((progress["copied"], progress["total"]), (1200, 3000))
 
+    @patch("apps.content.municipal_import.PAGE_SIZE", 1)
+    @patch("apps.content.municipal_import.metadata_for", return_value={"columns": [], "rowsUpdatedAt": 100})
+    @patch("apps.content.municipal_import.rows")
+    def test_admin_stop_keeps_committed_page_and_manual_sync_resumes(self, rows, metadata):
+        self.client.force_login(self.admin)
+        state = MunicipalSnapshot.objects.get(dataset="parcels")
+        published = uuid4()
+        MunicipalSnapshot.objects.filter(pk=state.pk).update(generation=published, rows=1)
+        stop_url = reverse("admin:content_municipalsnapshot_stop", args=["parcels"])
+        progress_url = reverse("admin:content_municipalsnapshot_progress")
+        first = [{":id": "first", "house_number": "10"}]
+        second = [{":id": "second", "house_number": "20"}]
+
+        def fetch_until_stopped(identifier, **params):
+            if params["$select"] == "count(*) as total":
+                return [{"total": "2"}]
+            if params["$offset"] == 0:
+                return first
+            progress = self.client.get(progress_url).json()["parcels"]
+            self.assertEqual(progress["copied"], 1)
+            self.assertEqual(self.client.post(stop_url, {"token": str(uuid4())}).status_code, 409)
+            self.assertEqual(self.client.post(stop_url, {"token": progress["stop_token"]}).status_code, 200)
+            return second
+
+        rows.side_effect = fetch_until_stopped
+        self.assertIsNone(import_dataset("parcels", force=True))
+        state.refresh_from_db()
+        self.assertEqual(state.generation, published)
+        self.assertIsNone(state.import_token)
+        self.assertEqual(state.checkpoint["rows"], 1)
+        self.assertEqual(MunicipalImportRun.objects.get(dataset="parcels").status, "Cancelled")
+        self.assertEqual(list(DATASETS["parcels"].source_table.objects.values_list("house_number", flat=True)), [10])
+        self.assertIsNone(import_dataset("parcels"))
+        rows.side_effect = [[{"total": "2"}], second]
+        self.assertEqual(import_dataset("parcels", force=True), (2, 0))
+        self.assertEqual(rows.call_args.kwargs["$offset"], 1)
+
     @patch("apps.content.municipal_admin.rows", return_value=[{":id": "sample"}])
     @patch("apps.content.municipal_admin.metadata_for", return_value={"columns": [{}]})
     def test_admin_can_test_city_api_and_review_the_result(self, metadata, rows):
