@@ -166,11 +166,18 @@ def assessment_summary(dataset, fields):
     totals = rows(dataset, **{
         "$select": f"count(*) as records, avg({value}) as average_assessment", "$where": where,
     })
-    areas = rows(dataset, **{
-        "$select": f"{neighbourhood} as neighbourhood, count(*) as records, avg({value}) as average_assessment",
-        "$where": f"{where} AND {neighbourhood} IS NOT NULL",
-        "$group": neighbourhood, "$order": "records DESC", "$limit": 15,
-    })
+    areas = []
+    page_size = 1000
+    while True:
+        page = rows(dataset, **{
+            "$select": f"{neighbourhood} as neighbourhood, count(*) as records, avg({value}) as average_assessment",
+            "$where": f"{where} AND {neighbourhood} IS NOT NULL AND {neighbourhood} <> ''",
+            "$group": neighbourhood, "$order": f"records DESC, {neighbourhood} ASC",
+            "$limit": page_size, "$offset": len(areas),
+        })
+        areas.extend(page)
+        if len(page) < page_size:
+            break
     return {"year": year, "totals": totals[0] if totals else {}, "neighbourhoods": areas}
 
 
@@ -322,7 +329,8 @@ class EdmontonDataView(APIView):
             except (ValueError, OverflowError):
                 return Response({"detail": "Check the map area, assessment class, and assessed value filters."}, status=400)
             variant = str((bounds, filters))
-        key = f"atlas:edmonton:data:v2:{dataset}:{source}:{operation}:{sha256(variant.encode()).hexdigest()}"
+        version = "v3" if source == "assessment" and operation == "summary" else "v2"
+        key = f"atlas:edmonton:data:{version}:{dataset}:{source}:{operation}:{sha256(variant.encode()).hexdigest()}"
         cached = cache.get(key)
         if cached is not None:
             return Response(cached)

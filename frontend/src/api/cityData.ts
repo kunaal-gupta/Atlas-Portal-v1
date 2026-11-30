@@ -17,6 +17,11 @@ export function getCityData(source: CitySource, operation: 'summary' | 'lookup' 
   return getJson<CityResult>(`/api/city-data/${source}/${operation}/?${query}`);
 }
 
+export const getAddressContext = (address: string) =>
+  getJson<Record<'parcels' | 'suites', CityResult | null>>(
+    `/api/property-intelligence/address-context/?${new URLSearchParams({ address })}`,
+  );
+
 export const citySourceLabels: Record<CitySource, string> = {
   assessment: 'Property assessment',
   property: 'Property information',

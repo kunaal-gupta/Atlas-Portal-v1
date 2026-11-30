@@ -371,7 +371,44 @@ class MunicipalNeighbourhoodView(APIView):
         categories = request_categories(requests).exclude(service="").values("service").annotate(count=Count("id"))
         categories = [{"category": row["service"], "count": row["count"]}
                       for row in categories.order_by("-count", "service")[:6]]
+        assessments = live_records("assessments", states).filter(
+            matches, city_data__mill_class_1__iexact="Residential",
+        ).aggregate(count=Count("city_data__assessed_value"), average=Avg("city_data__assessed_value"))
         return Response({
             "sections": sections,
+            "assessments": {"available": "assessments" in states, **assessments},
             "requests": {"available": "requests" in states, "count": requests.count(), "days": 90, "categories": categories},
         })
+
+
+class MunicipalAddressContextView(APIView):
+    permission_classes = [HasPortalAccess]
+
+    def get(self, request):
+        address = address_key(request.query_params.get("address", ""))
+        if not 3 <= len(address) <= 90 or not address[0].isdigit() or " " not in address:
+            return Response({"detail": "Enter an Edmonton street address."}, status=400)
+
+        states = snapshots()
+        matches = Q(address_key=address) | Q(address_key__startswith=address + " ")
+        result = {}
+        for key, fields in {
+            "parcels": {"sub_address": "suite", "object_type": "object_type", "city_status": "status"},
+            "suites": {"job_number": "job_number", "permit_type": "permit_type", "permit_description": "description",
+                       "permit_issued_date": "issued", "statscan_building_type": "building_type"},
+        }.items():
+            if key not in states:
+                result[key] = None
+                continue
+            matches_in_dataset = live_records(key, states).filter(matches).select_related("city_data")
+            rows = []
+            for row in matches_in_dataset.order_by(F("record_date").desc(nulls_last=True), "pk")[:15]:
+                city_record = getattr(row, "city_data", None)
+                if city_record is None:
+                    continue
+                values = {alias: getattr(city_record, field) for field, alias in fields.items()}
+                if values.get("issued"):
+                    values["issued"] = values["issued"].astimezone(EDMONTON).date().isoformat()
+                rows.append({"address": row.address, "neighbourhood": row.neighbourhood, **values})
+            result[key] = {"source_url": city_url(key), "records": rows}
+        return Response(result)

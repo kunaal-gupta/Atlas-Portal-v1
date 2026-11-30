@@ -10,6 +10,7 @@ import MapDataPreview from './shared/MapDataPreview';
 const BoundaryMap = lazy(() => import('./NeighbourhoodBoundaryMap'));
 const pageSize = 12;
 const comparisonLimit = 4;
+const assessmentCurrency = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 });
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Edmonton', year: 'numeric', month: '2-digit', day: '2-digit' });
 const controls = 'rounded-md px-3 py-2 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800';
 const currentYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Edmonton', year: 'numeric' }).format());
@@ -43,7 +44,17 @@ function LocalActivity({ name }: { name: string }) {
     </section>;
   });
   const requests = result.requests;
+  const assessment = result.assessments;
   return <div className="mt-3 space-y-3">
+    <section className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800">
+      <h4 className="text-sm font-semibold">Residential assessments</h4>
+      {assessment?.available ? <dl className="mt-2 grid grid-cols-2 gap-2">
+        <div><dt className="text-xs">Average assessed value</dt><dd className="font-semibold tabular-nums">
+          {assessment.average == null ? '—' : assessmentCurrency.format(assessment.average)}
+        </dd></div>
+        <div><dt className="text-xs">Assessment records</dt><dd className="font-semibold tabular-nums">{assessment.count.toLocaleString('en-CA')}</dd></div>
+      </dl> : <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Residential assessment data is unavailable.</p>}
+    </section>
     {groups}
     <section className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
       <h4 className="flex justify-between gap-2 text-sm font-semibold">
@@ -105,6 +116,18 @@ function NeighbourhoodComparison({ records, selected, remove, choose }: {
               {records.map(record => <th scope="col" key={neighbourhoodKey(record)} className="min-w-24 p-2 text-right">{neighbourhoodName(record)}</th>)}
             </tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+              {(['Average residential assessment', 'Assessment records'] as const).map(label => <tr key={label}>
+                <th scope="row" className="p-2 font-medium">{label}</th>
+                {records.map(record => {
+                  const key = neighbourhoodKey(record);
+                  const data = results[key];
+                  const assessment = data?.assessments;
+                  const value = label === 'Assessment records' ? assessment?.count.toLocaleString('en-CA')
+                    : assessment?.average == null ? null : assessmentCurrency.format(assessment.average);
+                  return <td key={key} className="p-2 text-right tabular-nums">{assessment?.available && value != null ? value
+                    : data === undefined ? <span aria-label="Loading">…</span> : <span aria-label="Unavailable">—</span>}</td>;
+                })}
+              </tr>)}
               {(['building', 'development', 'historic', 'renewal', 'requests'] as const).map(layer => <tr key={layer}>
                 <th scope="row" className="p-2 font-medium">{layer === 'requests' ? '311 requests (90 days)' : neighbourhoodLayers[layer].label}</th>
                 {records.map(record => {
