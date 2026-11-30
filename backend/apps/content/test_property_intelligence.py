@@ -38,7 +38,7 @@ class PropertyIntelligenceTests(TestCase):
     })
     @patch("apps.content.municipal_import.rows")
     def test_paged_refresh_replaces_snapshot_only_on_complete_import(self, city_rows, metadata, sleep):
-        data = [{":id": str(i), "address": f"{i + 10} Main St", "location": {"latitude": "53.5", "longitude": "-113.5"}}
+        data = [{":id": str(i), "house_number": str(i + 10), "street_name": "Main St", "location": {"latitude": "53.5", "longitude": "-113.5"}}
                 for i in range(3)]
         city_rows.side_effect = [[{"total": "3"}], data[:2], data[2:]]
         call_command("sync_municipal_data", "--dataset", "parcels")
@@ -49,7 +49,9 @@ class PropertyIntelligenceTests(TestCase):
         self.assertEqual([call.kwargs["$offset"] for call in city_rows.call_args_list[1:]], [0, 2])
         self.assertTrue(all(call.kwargs["$order"] == ":id" for call in city_rows.call_args_list[1:]))
         self.assertIsNone(import_dataset("parcels"))
-        self.assertEqual(DATASETS["parcels"].table.objects.get(source_id="0").raw["address"], "10 Main St")
+        parcel = DATASETS["parcels"].table.objects.get(source_id="0")
+        self.assertEqual((parcel.house_number, parcel.street_name, parcel.address), (10, "Main St", "10 Main St"))
+        self.assertEqual(parcel.raw, {})
         city_rows.side_effect = [[{"total": "3"}], data[:2], *[CityDataError("HTTP 503")] * 3]
         with self.assertRaises(CityDataError):
             import_dataset("parcels", force=True)
@@ -85,6 +87,16 @@ class PropertyIntelligenceTests(TestCase):
             record_for(table, uuid4(), raw, [], {}).save()
         self.assertEqual(table.objects.filter(city_id=850, zoning="RS").count(), 2)
         self.assertFalse(table.objects.filter(pk=850).exists())
+
+    def test_development_file_number_uses_its_full_api_field_name(self):
+        table = DATASETS["development"].table
+        record = record_for(table, uuid4(), {
+            ":id": "row-development", "city_file_number": "00123", "status": "Approved",
+        }, [], {})
+        record.save()
+        self.assertEqual(table.objects.get(pk=record.pk).city_file_number, "00123")
+        self.assertEqual(record.city_status, "Approved")
+        self.assertEqual(table._meta.get_field("city_status").column, "status")
 
     def seed(self, key, **fields):
         generation = uuid4()

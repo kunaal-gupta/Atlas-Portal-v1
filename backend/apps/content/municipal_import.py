@@ -119,12 +119,13 @@ def record_for(table, generation, raw, geometry_columns, named_columns):
         amount = amount.quantize(Decimal("0.01")) if amount.is_finite() and abs(amount) < Decimal("1e16") else None
     except InvalidOperation:
         amount = None
+    fields = source_fields(table)
     return table(
-        generation=generation, source_id=source_id, raw=raw, geometry=geometry,
+        generation=generation, source_id=source_id, raw={} if fields else raw, geometry=geometry,
         south=south, west=west, north=north, east=east, address=address,
         address_key=normalized_address[:450], neighbourhood=neighbourhood, label=label,
         status=status, category=category, record_date=record_date, amount=amount,
-        **source_values(raw, source_fields(table)),
+        **source_values(raw, fields),
     )
 
 
