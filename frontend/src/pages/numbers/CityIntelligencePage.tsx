@@ -1,4 +1,4 @@
-import { Building2, Search } from 'lucide-react';
+import { Building2, LoaderCircle, Search } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { getAddressContext, getCityData, type AssessmentPoint, type CityResult, type CityRow } from '../../api/cityData';
 import AssessmentHistory from '../../components/AssessmentHistory';
@@ -79,6 +79,23 @@ async function loadContext(address: string, signal?: AbortSignal) {
   return { ...context, property };
 }
 
+function PendingPropertyFields({ labels }: { labels: string[] }) {
+  return <div role="status" className="space-y-1 border-t border-slate-200 pt-2 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+    <p className="flex items-center gap-2">
+      <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 motion-safe:animate-spin" />
+      Loading remaining property details…
+    </p>
+    <ul className="space-y-1">
+      {labels.map(label => <li key={label} className="flex items-center justify-between gap-2 py-1">
+        <span>{label}</span>
+        <span aria-hidden="true" className="h-2 w-16 rounded bg-slate-200 motion-safe:animate-pulse dark:bg-slate-700" />
+      </li>)}
+    </ul>
+  </div>;
+}
+
+const contextFieldLabels = ['Zoning', 'Lot size', 'Gross building area', 'Year built', 'Secondary suite permits'];
+
 function MapPropertyResults({ point }: { point: AssessmentPoint }) {
   const [lookup, setLookup] = useState<Lookup>();
   const row: CityRow = {
@@ -107,7 +124,10 @@ function MapPropertyResults({ point }: { point: AssessmentPoint }) {
     }, 250);
     return () => { window.clearTimeout(timer); request.abort(); };
   }, [point]);
-  return <PropertySearchResults lookup={{ ...lookup, assessment: { source_url: 'https://data.edmonton.ca/d/q7d6-ambg', records: [row] } }} />;
+  return <>
+    <PropertySearchResults lookup={{ ...lookup, assessment: { source_url: 'https://data.edmonton.ca/d/q7d6-ambg', records: [row] } }} />
+    {!lookup && <PendingPropertyFields labels={contextFieldLabels} />}
+  </>;
 }
 
 function formatted(value: CityRow[string] | undefined, money = false) {
@@ -181,7 +201,17 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
             {Object.entries(suiteFields).map(([field, label]) => {
               const value = suite[field];
               const text = value == null ? '' : valueText(field, value);
-              return text && <div key={field} className={detailRow}>
+              if (!text) return null;
+              if (field === 'description') return <div key={field} className="py-1.5">
+                <dt className="sr-only">{label}</dt>
+                <dd>
+                  <details>
+                    <summary className="cursor-pointer text-xs font-medium text-indigo-700 dark:text-indigo-300">{label}</summary>
+                    <p className="mt-2 break-words">{text}</p>
+                  </details>
+                </dd>
+              </div>;
+              return <div key={field} className={detailRow}>
                 <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
                 <dd className="break-words text-right font-medium">{text}</dd>
               </div>;
@@ -239,12 +269,16 @@ export default function CityIntelligencePage() {
           setSearching(true);
           setLookup(null);
           const streetAddress = address.trim();
-          const [assessment, context] = await Promise.all([
-            getCityData('assessment', 'lookup', { address: streetAddress }, request.signal).catch(() => null),
-            loadContext(streetAddress, request.signal),
+          await Promise.all([
+            getCityData('assessment', 'lookup', { address: streetAddress }, request.signal).catch(() => null)
+              .then(assessment => {
+                if (!request.signal.aborted) setLookup(current => ({ ...current, assessment }));
+              }),
+            loadContext(streetAddress, request.signal).then(context => {
+              if (!request.signal.aborted) setLookup(current => ({ ...current, ...context }));
+            }),
           ]);
           if (request.signal.aborted) return;
-          setLookup({ ...context, assessment });
           setSearching(false);
         }}>
           <input required aria-label="Edmonton address" placeholder="Street number and street name" value={address} onChange={event => setAddress(event.target.value)}
@@ -258,8 +292,11 @@ export default function CityIntelligencePage() {
           ? <MapPropertyResults key={JSON.stringify([point.account_number, point.address, point.suite, point.lat, point.lng])} point={point} />
           : null} preview={(searching || lookup) ? <section aria-label="Address search results" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
             <h4 className="text-sm font-semibold">Address search results</h4>
-            {searching && <p role="status" className="text-sm text-slate-500">Searching…</p>}
-            {lookup && <PropertySearchResults lookup={lookup} />}
+            {lookup && (!searching || Object.values(lookup).some(result => result?.records?.length)) && <PropertySearchResults lookup={lookup} />}
+            {searching && <PendingPropertyFields labels={[
+              ...(lookup?.assessment === undefined ? ['Municipal assessment'] : []),
+              ...(lookup?.property === undefined ? contextFieldLabels : []),
+            ]} />}
           </section> : null} />
       </Suspense>
       <section aria-labelledby="city-assessments-heading" className={`${card} space-y-2`}>
