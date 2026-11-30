@@ -222,6 +222,42 @@ class PropertyLayerView(APIView):
         return Response({"type": "FeatureCollection", "limited": limited, "features": features})
 
 
+class MunicipalAddressSuggestionsView(APIView):
+    permission_classes = [HasPortalAccess]
+
+    def get(self, request):
+        query = request.query_params.get("q", "").strip()
+        cursor = request.query_params.get("after", "")
+        normalized = address_key(query)
+        if len(query) > 90 or len(normalized) < 3 or len(cursor) > 450:
+            return Response({"detail": "Enter at least three characters of an Edmonton address."}, status=400)
+
+        if not normalized[0].isdigit():
+            normalized = address_key(f"0 {query}").removeprefix("0 ")
+            matches = Q(address_key__contains=normalized)
+        else:
+            matches = Q(address_key__startswith=normalized)
+            if not normalized.isdigit():
+                matches |= Q(address_key__contains=" " + normalized)
+        states = snapshots()
+        page_size = 12
+        sources = [source for source in ADDRESS_SOURCES if source in states]
+        if not sources:
+            return Response({"addresses": [], "next_after": None, "available": False})
+        queries = [
+            live_records(source, states).filter(matches, address_key__gt=cursor).order_by()
+            .values_list("address_key", flat=True).distinct()
+            for source in sources
+        ]
+        keys = list(queries[0].union(*queries[1:]).order_by("address_key")[:page_size + 1])
+        page = keys[:page_size]
+        return Response({
+            "addresses": page,
+            "next_after": page[-1] if len(keys) > page_size else None,
+            "available": True,
+        })
+
+
 class MunicipalLookupView(APIView):
     permission_classes = [HasPortalAccess]
 

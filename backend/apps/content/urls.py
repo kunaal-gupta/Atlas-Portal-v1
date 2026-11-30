@@ -7,7 +7,7 @@ from .current_assessments import CurrentAssessmentView
 from .neighbourhood_data import EdmontonNeighbourhoodsView
 from .municipal_explorer import MunicipalExplorerView
 from .property_intelligence import (
-    MunicipalAddressContextView, MunicipalAnalyticsView, MunicipalLookupView, MunicipalNeighbourhoodView, MunicipalPropertyView,
+    MunicipalAddressContextView, MunicipalAddressSuggestionsView, MunicipalAnalyticsView, MunicipalLookupView, MunicipalNeighbourhoodView, MunicipalPropertyView,
     PropertyIntelligenceView, PropertyLayerView,
 )
 from .market_news import EdmontonNewsView
@@ -27,6 +27,7 @@ urlpatterns = [
     path("property-intelligence/data/<str:key>/", MunicipalExplorerView.as_view()),
     path("property-intelligence/lookup/", MunicipalLookupView.as_view()),
     path("property-intelligence/records/<str:key>/<int:pk>/", MunicipalPropertyView.as_view()),
+    path("property-intelligence/address-suggestions/", MunicipalAddressSuggestionsView.as_view()),
     path("property-intelligence/address-context/", MunicipalAddressContextView.as_view()),
     path("property-intelligence/neighbourhood/", MunicipalNeighbourhoodView.as_view()),
     path("property-intelligence/analytics/", MunicipalAnalyticsView.as_view()),
