@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 
 from .city_data import CityDataError
 from .models import MunicipalImportRun, MunicipalSnapshot, PortalAccess
-from .municipal_import import fetch_page, import_dataset, next_refresh
+from .municipal_import import fetch_page, import_dataset, next_refresh, record_for
 from .municipal_sources import DATASETS
 
 
@@ -77,6 +77,14 @@ class PropertyIntelligenceTests(TestCase):
         self.assertEqual(fetch_page("test-id", 2000, 1000), (page, 250))
         self.assertEqual([call.kwargs["$limit"] for call in rows.call_args_list], [1000, 500, 250])
         self.assertEqual([call.kwargs["$offset"] for call in rows.call_args_list], [2000, 2000, 2000])
+
+    def test_city_source_id_is_stored_separately_from_atlas_primary_key(self):
+        table = DATASETS["zoning"].table
+        raw = {":id": "row-zoning", "id": "850", "zoning": "RS"}
+        for _ in range(2):
+            record_for(table, uuid4(), raw, [], {}).save()
+        self.assertEqual(table.objects.filter(city_id=850, zoning="RS").count(), 2)
+        self.assertFalse(table.objects.filter(pk=850).exists())
 
     def seed(self, key, **fields):
         generation = uuid4()
