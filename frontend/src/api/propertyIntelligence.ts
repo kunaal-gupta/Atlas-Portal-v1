@@ -46,3 +46,10 @@ export const municipalExplorerUrl = (key: string, params: Record<string, string>
   `${root}data/${key}/?${new URLSearchParams(params)}`;
 export const getMunicipalExplorer = (key: string, params: Record<string, string>, signal?: AbortSignal) =>
   getJson<ExplorerData>(municipalExplorerUrl(key, params), signal);
+
+export type NeighbourhoodResearch = {
+  sections: Record<string, { available: boolean; count: number; records: (MunicipalRecord & { period?: string })[] }>;
+  requests: { available: boolean; count: number; days: number; categories: { category: string; count: number }[] };
+};
+export const getNeighbourhoodResearch = (name: string, signal?: AbortSignal) =>
+  getJson<NeighbourhoodResearch>(`${root}neighbourhood/?${new URLSearchParams({ name })}`, signal);

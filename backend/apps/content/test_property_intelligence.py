@@ -13,6 +13,7 @@ from .city_data import CityDataError
 from .models import MunicipalImportRun, MunicipalSnapshot, PortalAccess
 from .municipal_import import fetch_page, import_dataset, next_refresh, record_for
 from .municipal_sources import DATASETS
+from .municipal_source_fields import EDMONTON
 
 
 class PropertyIntelligenceTests(TestCase):
@@ -171,13 +172,39 @@ class PropertyIntelligenceTests(TestCase):
     def test_311_map_never_exposes_raw_rows_or_addresses(self):
         from django.utils import timezone as django_timezone
         self.seed("requests", address="12 Main Street NW", neighbourhood="Central", category="Pothole",
-                  record_date=django_timezone.localdate(), south=53.503, west=-113.504)
+                  record_date=django_timezone.localdate(timezone=EDMONTON), south=53.503, west=-113.504)
         self.client.force_authenticate(self.user)
         body = self.client.get("/api/property-intelligence/layers/requests/").json()
         record = body["features"][0]
         self.assertEqual(record["geometry"]["coordinates"], [-113.5, 53.5])
         self.assertEqual(record["properties"]["count"], 1)
         self.assertNotIn("12 Main", str(body))
+
+    def test_neighbourhood_activity_uses_published_records_and_public_311_counts(self):
+        from django.utils import timezone as django_timezone
+
+        today = django_timezone.localdate(timezone=EDMONTON)
+        for key in ("building", "development"):
+            self.seed(key, neighbourhood="Windermere", record_date=today, label="Permit")
+        historic = self.seed("historic", neighbourhood="WINDERMERE")
+        DATASETS["historic"].source_table.objects.create(atlas_record=historic, name_of_historic_resource="Historic home")
+        renewal = self.seed("renewal", neighbourhood="Windermere")
+        DATASETS["renewal"].source_table.objects.create(
+            atlas_record=renewal, type="Alley renewal", construction_year_start="2025", construction_year_end="2026",
+        )
+        request = self.seed("requests", neighbourhood="Windermere", address="Private test address", record_date=today)
+        DATASETS["requests"].source_table.objects.create(atlas_record=request, service_category="Potholes")
+        DATASETS["building"].table.objects.create(generation=uuid4(), source_id="staged", neighbourhood="Windermere")
+        url = "/api/property-intelligence/neighbourhood/"
+        self.assertIn(self.client.get(url, {"name": "Windermere"}).status_code, (401, 403))
+        self.client.force_authenticate(self.user)
+        result = self.client.get(url, {"name": "windermere"}).json()
+        self.assertEqual(result["sections"]["building"]["count"], 1)
+        self.assertEqual(result["sections"]["development"]["count"], 1)
+        self.assertEqual(result["sections"]["historic"]["records"][0]["label"], "Historic home")
+        self.assertEqual(result["sections"]["renewal"]["records"][0]["period"], "2025–2026")
+        self.assertEqual(result["requests"]["categories"], [{"category": "Potholes", "count": 1}])
+        self.assertNotIn("Private test address", str(result))
 
     def test_data_explorer_reads_published_rows_and_streams_filtered_exports(self):
         dataset = DATASETS["building"]

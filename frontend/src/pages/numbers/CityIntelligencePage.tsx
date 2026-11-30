@@ -42,9 +42,6 @@ export default function CityIntelligencePage() {
   return (
     <div className="mx-auto max-w-[1400px] space-y-4 px-5 py-4 lg:px-10">
       <PageHeader category="Market" title="Edmonton City Intelligence" description="Explore Edmonton assessments and look up property details by address." icon={Building2} accent="from-indigo-600 to-indigo-500" />
-      <Suspense fallback={<p role="status" className={card}>Loading assessment map…</p>}>
-        <AssessmentMap />
-      </Suspense>
       <section className={card} aria-labelledby="city-address-heading">
         <h2 id="city-address-heading" className="home-section-title">Assessment and property lookup</h2>
         <form className="mt-3 flex flex-wrap gap-2" onSubmit={async event => {
@@ -83,6 +80,9 @@ export default function CityIntelligencePage() {
         </div>}
       </section>
 
+      <Suspense fallback={<p role="status" className={card}>Loading assessment map…</p>}>
+        <AssessmentMap />
+      </Suspense>
       <section className={card} aria-labelledby="city-assessments-heading">
         <h2 id="city-assessments-heading" className="home-section-title">Residential assessments</h2>
         {assessment === undefined ? <p role="status">Loading assessments…</p> : !assessment ? <p className="text-sm text-slate-500">City assessment data is unavailable.</p> : <>

@@ -1,12 +1,118 @@
-import { List, Map, Search } from 'lucide-react';
+import { List, Map, MapPin, Search } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { getNeighbourhoods, neighbourhoodKey, neighbourhoodName, type CityNeighbourhood } from '../api/cityData';
+
+import { getNeighbourhoodResearch, type NeighbourhoodResearch } from '../api/propertyIntelligence';
+import { boundaryDefaults, neighbourhoodLayers, type NeighbourhoodLayer } from './neighbourhoodMapOptions';
 
 const BoundaryMap = lazy(() => import('./NeighbourhoodBoundaryMap'));
 const pageSize = 12;
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Edmonton', year: 'numeric', month: '2-digit', day: '2-digit' });
 const controls = 'rounded-md px-3 py-2 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800';
+const currentYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Edmonton', year: 'numeric' }).format());
 const source = 'https://data.edmonton.ca/d/65fr-66s6';
+
+function LocalActivity({ name }: { name: string }) {
+  const [result, setResult] = useState<NeighbourhoodResearch>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const request = new AbortController();
+    getNeighbourhoodResearch(name, request.signal).then(data => { if (!request.signal.aborted) setResult(data); })
+      .catch(() => { if (!request.signal.aborted) setFailed(true); });
+    return () => request.abort();
+  }, [name]);
+
+  if (failed) return <p className="mt-3 text-sm text-slate-500" role="status">Neighbourhood activity could not be loaded.</p>;
+  if (!result) return <p className="mt-3 text-sm text-slate-500" role="status">Loading neighbourhood activity…</p>;
+  const groups = (['historic', 'renewal', 'building', 'development'] as const).map(key => {
+    const section = result.sections[key];
+    return <section key={key} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+      <h4 className="flex items-baseline justify-between gap-2 text-sm font-semibold">
+        <span>{neighbourhoodLayers[key].label}</span>{section.available && <span>{section.count.toLocaleString('en-CA')}</span>}
+      </h4>
+      {!section.available ? <p className="mt-2 text-xs text-slate-500">City records are unavailable.</p>
+        : !section.count ? <p className="mt-2 text-xs text-slate-500">No matching records.</p>
+        : <ul className="mt-2 space-y-2 text-xs">{section.records.map(record => <li key={record.id}>
+          <p className="font-medium">{record.label || record.address || record.category || 'City record'}</p>
+          <p className="text-slate-500 dark:text-slate-400">{[record.address !== record.label && record.label ? record.address : '', record.category !== record.label ? record.category : '', record.period || record.record_date, record.status].filter(Boolean).join(' · ')}</p>
+        </li>)}</ul>}
+      {section.count > section.records.length && <p className="mt-2 text-xs text-slate-500">Showing {section.records.length} records</p>}
+    </section>;
+  });
+  const requests = result.requests;
+  return <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    {groups}
+    <section className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+      <h4 className="flex justify-between gap-2 text-sm font-semibold">
+        <span>311 requests</span>{requests.available && <span>{requests.count.toLocaleString('en-CA')}</span>}
+      </h4>
+      {requests.available ? <>
+        <p className="mt-1 text-xs text-slate-500">Past {requests.days} days</p>
+        {requests.categories.length ? <ul className="mt-2 space-y-1 text-xs">{requests.categories.map(item =>
+          <li key={item.category} className="flex justify-between gap-2"><span>{item.category}</span><span>{item.count.toLocaleString('en-CA')}</span></li>
+        )}</ul> : <p className="mt-2 text-xs text-slate-500">{requests.count ? 'No category breakdown available.' : 'No matching requests.'}</p>}
+      </> : <p className="mt-2 text-xs text-slate-500">City records are unavailable.</p>}
+    </section>
+  </div>;
+}
+
+function NeighbourhoodSearch({ query, records, change, choose }: {
+  query: string; records: CityNeighbourhood[]; change: (value: string) => void; choose: (record: CityNeighbourhood) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
+  const suggestions = query.trim() ? records.slice(0, 8) : [];
+  const expanded = open && query.trim().length > 0;
+  const active = highlight >= 0 && highlight < suggestions.length ? highlight : -1;
+
+  function pick(record: CityNeighbourhood) {
+    choose(record);
+    setOpen(false);
+    setHighlight(-1);
+  }
+
+  return <section className="relative z-10 mt-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700" aria-labelledby="neighbourhood-search-heading"
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+    <h3 id="neighbourhood-search-heading" className="mb-2 text-sm font-semibold">Neighbourhood lookup</h3>
+    <form className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 focus-within:border-indigo-500 dark:border-slate-700"
+      onSubmit={event => {
+        event.preventDefault();
+        if (suggestions.length) pick(suggestions[Math.max(0, active)]);
+      }}>
+      <Search size={17} aria-hidden="true" className="shrink-0 text-slate-500" />
+      <input type="search" role="combobox" aria-label="Search Edmonton neighbourhoods" placeholder="Name, number, ward or district"
+        className="min-h-10 min-w-0 flex-1 bg-transparent text-sm outline-none" value={query}
+        aria-autocomplete="list" aria-expanded={expanded && !!suggestions.length}
+        aria-controls={expanded ? 'neighbourhood-suggestions' : undefined}
+        aria-activedescendant={expanded && active >= 0 ? `neighbourhood-suggestion-${active}` : undefined}
+        onFocus={() => setOpen(true)} onChange={event => { change(event.target.value); setHighlight(-1); setOpen(true); }}
+        onKeyDown={event => {
+          if (event.key === 'Escape') { setOpen(false); return; }
+          if (!suggestions.length || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+          event.preventDefault();
+          setOpen(true);
+          const delta = event.key === 'ArrowDown' ? 1 : active < 0 ? 0 : -1;
+          setHighlight((active + delta + suggestions.length) % suggestions.length);
+        }} />
+      <button type="submit" disabled={!suggestions.length} className="min-h-9 rounded-md px-2 text-sm font-semibold text-indigo-700 disabled:opacity-50 dark:text-indigo-300">Search</button>
+    </form>
+    {expanded && <div className="absolute inset-x-3 top-full mt-1 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+      <ul id="neighbourhood-suggestions" role="listbox" aria-label="Neighbourhood suggestions" className="max-h-64 overflow-y-auto">
+        {suggestions.map((record, index) => <li id={`neighbourhood-suggestion-${index}`} key={neighbourhoodKey(record)}
+          role="option" aria-selected={index === active}
+          className={index === active ? 'rounded-md bg-indigo-50 dark:bg-indigo-950' : ''}>
+          <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-indigo-50 dark:hover:bg-indigo-950"
+            onClick={() => pick(record)}>
+            <MapPin size={15} aria-hidden="true" className="shrink-0 text-indigo-600 dark:text-indigo-300" />
+            <span><span className="block font-semibold">{neighbourhoodName(record)}</span>
+              <span className="block text-xs text-slate-500 dark:text-slate-400">{[record.ward, record.district].filter(Boolean).join(' · ')}</span></span>
+          </button>
+        </li>)}
+      </ul>
+      {!suggestions.length && <p className="px-2 py-2 text-sm text-slate-500" role="status">No matching neighbourhoods.</p>}
+    </div>}
+  </section>;
+}
 
 export default function CityNeighbourhoodDirectory() {
   const [data, setData] = useState<CityNeighbourhood[]>();
@@ -15,6 +121,15 @@ export default function CityNeighbourhoodDirectory() {
   const [mode, setMode] = useState<'map' | 'list'>('map');
   const [query, setQuery] = useState('');
   const [historical, setHistorical] = useState(false);
+  const [ward, setWard] = useState('');
+  const [district, setDistrict] = useState('');
+  const [options, setOptions] = useState(boundaryDefaults);
+  const [enabled, setEnabled] = useState<NeighbourhoodLayer[]>([]);
+  const [permitYear, setPermitYear] = useState('');
+  const setOption = <K extends keyof typeof boundaryDefaults,>(key: K, value: (typeof boundaryDefaults)[K]) =>
+    setOptions(current => ({ ...current, [key]: value }));
+  const changeFilter = (setter: (value: string) => void, value: string) => { setter(value); setPage(0); };
+  const input = 'min-h-9 w-full rounded-md border border-slate-200 bg-transparent px-2 text-sm dark:border-slate-700';
   const [selected, setSelected] = useState('');
   const [page, setPage] = useState(0);
 
@@ -30,10 +145,11 @@ export default function CityNeighbourhoodDirectory() {
     const term = query.trim().toLocaleLowerCase('en-CA');
     const date = today.format(new Date());
     return (data ?? []).filter(record => (
-      (historical || ((!record.start_date || record.start_date.slice(0, 10) <= date) && (!record.end_date || record.end_date.slice(0, 10) >= date)))
+      (!ward || record.ward === ward) && (!district || record.district === district)
+      && (historical || ((!record.start_date || record.start_date.slice(0, 10) <= date) && (!record.end_date || record.end_date.slice(0, 10) >= date)))
       && [record.name, record.display_name, record.number, record.ward, record.district].some(value => value.toLocaleLowerCase('en-CA').includes(term))
     ));
-  }, [data, query, historical]);
+  }, [data, query, historical, ward, district]);
   const activeRecord = filtered.find(record => neighbourhoodKey(record) === selected);
   const start = page * pageSize;
   const fields = activeRecord ? [
@@ -57,63 +173,125 @@ export default function CityNeighbourhoodDirectory() {
           </button>
         </div>
       </div>
-      <div className="my-3 flex flex-wrap items-center gap-3">
-        <label className="relative w-full max-w-sm">
-          <Search aria-hidden="true" className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
-          <input aria-label="Search Edmonton neighbourhoods" placeholder="Search name, number, ward or district" value={query}
-            onChange={event => { setQuery(event.target.value); setPage(0); }}
-            className="min-h-10 w-full rounded-md border border-slate-200 bg-transparent pl-9 pr-3 text-sm dark:border-slate-700" />
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={historical} onChange={event => { setHistorical(event.target.checked); setPage(0); }} />Include historical boundaries
-        </label>
+      <NeighbourhoodSearch query={query} records={filtered} change={value => changeFilter(setQuery, value)}
+        choose={record => { setSelected(neighbourhoodKey(record)); setMode('map'); }} />
+      <div className="mt-3 grid gap-4 lg:grid-cols-[235px_minmax(0,1fr)]">
+        <aside aria-label="Neighbourhood map settings" className="space-y-1 rounded-lg border border-slate-200 px-3 dark:border-slate-700">
+          <details open className="py-3"><summary className="cursor-pointer text-sm font-semibold">Data selection</summary>
+            <div className="mt-3 space-y-2 text-xs">
+              {([['ward', 'Civic ward', ward, setWard], ['district', 'Planning district', district, setDistrict]] as const).map(([field, label, value, setter]) => (
+                <label className="block" key={field}>{label}<select className={input} value={value} onChange={event => changeFilter(setter, event.target.value)}>
+                  <option value="">All</option>
+                  {[...new Set(data?.map(record => record[field]).filter(Boolean) ?? [])].sort((left, right) => left.localeCompare(right, 'en-CA')).map(item =>
+                    <option key={item}>{item}</option>)}
+                </select></label>
+              ))}
+              <label className="flex items-center gap-2 py-1"><input type="checkbox" checked={historical}
+                onChange={event => { setHistorical(event.target.checked); setPage(0); }} />Include historical boundaries</label>
+            </div>
+          </details>
+          {mode === 'map' && <>
+            <details className="border-t border-slate-200 py-3 dark:border-slate-700"><summary className="cursor-pointer text-sm font-semibold">Activity layers</summary>
+              <div className="mt-2 space-y-2 text-xs">
+                {(Object.keys(neighbourhoodLayers) as NeighbourhoodLayer[]).map(key => <label key={key} className="flex items-center gap-2">
+                  <input type="checkbox" checked={enabled.includes(key)} onChange={event =>
+                    setEnabled(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} />
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: neighbourhoodLayers[key].colour }} aria-hidden="true" />
+                  {neighbourhoodLayers[key].label}
+                </label>)}
+                <label className="block">Permit year<select className={input} value={permitYear} onChange={event => setPermitYear(event.target.value)}>
+                  <option value="">All years</option>
+                  {Array.from({ length: 8 }, (_, index) => currentYear - index).map(year =>
+                    <option key={year}>{year}</option>)}
+                </select></label>
+              </div>
+            </details>
+            <details className="border-t border-slate-200 py-3 dark:border-slate-700"><summary className="cursor-pointer text-sm font-semibold">Boundary style</summary>
+              <div className="mt-2 space-y-2 text-xs">
+                <label className="block">Colour by<select className={input} value={options.colourBy} onChange={event => setOption('colourBy', event.target.value)}>
+                  <option value="">Single colour</option><option value="ward">Civic ward</option><option value="district">Planning district</option>
+                </select></label>
+                {!options.colourBy && <label className="flex items-center justify-between gap-2">Fill colour
+                  <input type="color" value={options.colour} onChange={event => setOption('colour', event.target.value)} />
+                </label>}
+                <label className="block">Fill opacity <span className="float-right">{options.opacity}%</span>
+                  <input className="w-full" type="range" min="0" max="100" value={options.opacity} onChange={event => setOption('opacity', Number(event.target.value))} />
+                </label>
+                <label className="block">Boundary width <span className="float-right">{options.stroke} px</span>
+                  <input className="w-full" type="range" min=".5" max="5" step=".5" value={options.stroke} onChange={event => setOption('stroke', Number(event.target.value))} />
+                </label>
+              </div>
+            </details>
+            <details className="border-t border-slate-200 py-3 dark:border-slate-700"><summary className="cursor-pointer text-sm font-semibold">Hover details</summary>
+              <div className="mt-2 space-y-2 text-xs">
+                <label className="flex items-center gap-2"><input type="checkbox" checked={options.hover} onChange={event => setOption('hover', event.target.checked)} />Show on hover</label>
+                {options.hover && <label className="block">Additional information<select className={input} value={options.hoverField} onChange={event => setOption('hoverField', event.target.value)}>
+                  <option value="ward">Civic ward</option><option value="district">Planning district</option><option value="number">Neighbourhood number</option>
+                </select></label>}
+              </div>
+            </details>
+          </>}
+          <button type="button" className="min-h-10 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => {
+            setQuery(''); setWard(''); setDistrict(''); setHistorical(false); setOptions(boundaryDefaults); setPage(0);
+            setSelected(''); setEnabled([]); setPermitYear('');
+          }}>Reset settings</button>
+        </aside>
+        <div className="min-w-0">
+          {error ? (
+            <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+              <p role="status">City records are unavailable. Community profiles are still available below.</p>
+              <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                onClick={() => { setError(false); setAttempt(value => value + 1); }}>Retry</button>
+            </div>
+          ) : !data ? <p role="status" className="mb-3 text-sm">Loading City neighbourhoods…</p>
+            : <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">{filtered.length.toLocaleString('en-CA')} matching records</p>}
+          {mode === 'map' && activeRecord && <p className="mb-2 text-sm">
+            <a href="#selected-city-neighbourhood" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300">View {neighbourhoodName(activeRecord)} activity ↓</a>
+          </p>}
+          {mode === 'map' ? (
+            <Suspense fallback={<p role="status">Loading map…</p>}>
+              <BoundaryMap records={filtered} selected={selected} onSelect={setSelected} options={options} enabled={enabled} permitYear={permitYear} />
+            </Suspense>
+          ) : data && (filtered.length ? <>
+            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+              <table className="w-full min-w-[520px] text-left text-sm">
+                <thead className="bg-slate-50 dark:bg-slate-800"><tr>{['Neighbourhood', 'Number', 'Civic ward', 'Planning district'].map(label => (
+                  <th scope="col" key={label} className="px-3 py-2">{label}</th>
+                ))}</tr></thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                  {filtered.slice(start, start + pageSize).map(record => {
+                    const key = neighbourhoodKey(record);
+                    return <tr key={key} className={key === selected ? 'bg-indigo-50 dark:bg-indigo-950' : ''}>
+                      <td className="px-3 py-2"><button type="button" aria-pressed={key === selected} onClick={() => setSelected(key)}
+                        className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300">{neighbourhoodName(record)}</button></td>
+                      <td className="px-3 py-2 tabular-nums">{record.number}</td>
+                      <td className="px-3 py-2">{record.ward || '—'}</td>
+                      <td className="px-3 py-2">{record.district || '—'}</td>
+                    </tr>;
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {filtered.length > pageSize && <div className="mt-2 flex items-center justify-end gap-2 text-xs">
+              <button type="button" disabled={page === 0} onClick={() => setPage(value => value - 1)} className={controls}>Previous</button>
+              <span>{start + 1}–{Math.min(start + pageSize, filtered.length)} of {filtered.length}</span>
+              <button type="button" disabled={start + pageSize >= filtered.length} onClick={() => setPage(value => value + 1)} className={controls}>Next</button>
+            </div>}
+          </> : <p className="text-sm text-slate-500">No neighbourhoods match your search.</p>)}
+        </div>
       </div>
-      {error ? (
-        <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
-          <p role="status">City records are unavailable. Community profiles are still available below.</p>
-          <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
-            onClick={() => { setError(false); setAttempt(value => value + 1); }}>Retry</button>
+      {activeRecord && <section id="selected-city-neighbourhood" aria-label="Selected neighbourhood" className="mt-3 scroll-mt-24 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">{neighbourhoodName(activeRecord)}</h3>
+          {mode === 'list' && activeRecord.boundary && <button type="button" className={controls} onClick={() => setMode('map')}>Show boundary</button>}
         </div>
-      ) : !data ? <p role="status" className="mb-3 text-sm">Loading City neighbourhoods…</p>
-        : <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">{filtered.length.toLocaleString('en-CA')} matching records</p>}
-      {mode === 'map' ? (
-        <Suspense fallback={<p role="status">Loading map…</p>}>
-          <BoundaryMap records={filtered} selected={selected} onSelect={setSelected} />
-        </Suspense>
-      ) : data && (filtered.length ? <>
-        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
-          <table className="w-full min-w-[520px] text-left text-sm">
-            <thead className="bg-slate-50 dark:bg-slate-800"><tr>{['Neighbourhood', 'Number', 'Civic ward', 'Planning district'].map(label => (
-              <th scope="col" key={label} className="px-3 py-2">{label}</th>
-            ))}</tr></thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-              {filtered.slice(start, start + pageSize).map(record => {
-                const key = neighbourhoodKey(record);
-                return <tr key={key} className={key === selected ? 'bg-indigo-50 dark:bg-indigo-950' : ''}>
-                  <td className="px-3 py-2"><button type="button" aria-pressed={key === selected} onClick={() => setSelected(key)}
-                    className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300">{neighbourhoodName(record)}</button></td>
-                  <td className="px-3 py-2 tabular-nums">{record.number}</td>
-                  <td className="px-3 py-2">{record.ward || '—'}</td>
-                  <td className="px-3 py-2">{record.district || '—'}</td>
-                </tr>;
-              })}
-            </tbody>
-          </table>
-        </div>
-        {filtered.length > pageSize && <div className="mt-2 flex items-center justify-end gap-2 text-xs">
-          <button type="button" disabled={page === 0} onClick={() => setPage(value => value - 1)} className={controls}>Previous</button>
-          <span>{start + 1}–{Math.min(start + pageSize, filtered.length)} of {filtered.length}</span>
-          <button type="button" disabled={start + pageSize >= filtered.length} onClick={() => setPage(value => value + 1)} className={controls}>Next</button>
-        </div>}
-      </> : <p className="text-sm text-slate-500">No neighbourhoods match your search.</p>)}
-      {activeRecord && <section aria-label="Selected neighbourhood" className="mt-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-        <h3 className="font-semibold">{neighbourhoodName(activeRecord)}</h3>
         <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm">
           {fields.filter(([, value]) => value).map(([label, value]) => <div key={label}>
             <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt><dd>{value}</dd>
           </div>)}
         </dl>
         {activeRecord.description && <p className="mt-2 text-sm">{activeRecord.description}</p>}
+        <LocalActivity key={selected} name={activeRecord.name || neighbourhoodName(activeRecord)} />
       </section>}
       <a href={source} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300">City of Edmonton neighbourhood dataset</a>
     </section>

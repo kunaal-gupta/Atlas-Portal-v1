@@ -1,30 +1,86 @@
 import L from 'leaflet';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { neighbourhoodKey, neighbourhoodName, type CityNeighbourhood } from '../api/cityData';
+import { getMunicipalLayer, type LayerData } from '../api/propertyIntelligence';
 import 'leaflet/dist/leaflet.css';
 
-const ordinary: L.PathOptions = { color: '#f8fbfc', weight: 1.2, fillColor: '#168897', fillOpacity: 0.32 };
-const highlighted: L.PathOptions = { color: '#fff', weight: 2.5, fillColor: '#115a68', fillOpacity: 0.72 };
+import { neighbourhoodLayers, type BoundaryStyle, type NeighbourhoodLayer } from './neighbourhoodMapOptions';
 
-export default function NeighbourhoodBoundaryMap({ records, selected, onSelect }: {
+const city = L.latLngBounds([53.25, -113.85], [53.77, -113.15]);
+
+function viewport(map: L.Map) {
+  const visible = map.getBounds();
+  const [south, west, north, east] = [
+    Math.max(city.getSouth(), visible.getSouth()), Math.max(city.getWest(), visible.getWest()),
+    Math.min(city.getNorth(), visible.getNorth()), Math.min(city.getEast(), visible.getEast()),
+  ].map(value => Number(value.toFixed(3)));
+  return south < north && west < east ? [south, west, north, east].join(',') : '';
+}
+
+function tooltip(title: string, details: (string | null | undefined)[]) {
+  const element = document.createElement('div');
+  const heading = document.createElement('strong');
+  heading.textContent = title;
+  element.append(heading);
+  for (const detail of details.filter(Boolean)) {
+    const row = document.createElement('div');
+    row.textContent = detail;
+    element.append(row);
+  }
+  return element;
+}
+
+function boundaryStyle(record: CityNeighbourhood, options: BoundaryStyle, selected: boolean): L.PathOptions {
+  const category = options.colourBy === 'ward' ? record.ward : options.colourBy === 'district' ? record.district : '';
+  const tone = [...category].reduce((hash, character) => (hash * 31 + character.charCodeAt(0)) | 0, 0);
+  return {
+    color: selected ? '#123752' : '#f8fbfc', weight: selected ? Math.max(options.stroke, 3) : options.stroke,
+    fillColor: category ? `hsl(${Math.abs(tone) % 360}, 58%, 46%)` : options.colour,
+    fillOpacity: selected ? Math.max(options.opacity / 100, .62) : options.opacity / 100,
+  };
+}
+
+export default function NeighbourhoodBoundaryMap({ records, selected, onSelect, options, enabled, permitYear }: {
   records: CityNeighbourhood[];
   selected: string;
   onSelect: (key: string) => void;
+  options: BoundaryStyle;
+  enabled: NeighbourhoodLayer[];
+  permitYear: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const boundaries = useRef<L.GeoJSON | null>(null);
-  const selectedKey = useRef(selected);
-  const paths = useRef(new Map<string, L.Path>());
+  const paths = useRef(new Map<string, { path: L.Path; record: CityNeighbourhood }>());
+  const [bounds, setBounds] = useState('');
+  const [layers, setLayers] = useState<Partial<Record<NeighbourhoodLayer, { data?: LayerData; unavailable?: boolean }>>>({});
+  const [loading, setLoading] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!container.current) return;
-    const map = L.map(container.current, { scrollWheelZoom: false, minZoom: 9, maxZoom: 18 }).setView([53.53, -113.5], 10);
+    const element = container.current;
+    const map = L.map(element, { scrollWheelZoom: true, minZoom: 9, maxZoom: 18, maxBounds: city.pad(.25) }).setView([53.53, -113.5], 10);
+    map.createPane('neighbourhood-activity').style.zIndex = '430';
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
     mapRef.current = map;
-    return () => { mapRef.current = null; map.remove(); };
+    let timer: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setBounds(viewport(map)), 200);
+    };
+    const resize = new ResizeObserver(() => { map.invalidateSize({ pan: false }); schedule(); });
+    resize.observe(element);
+    map.on('moveend zoomend', schedule);
+    schedule();
+    return () => {
+      window.clearTimeout(timer);
+      resize.disconnect();
+      mapRef.current = null;
+      map.remove();
+    };
   }, []);
 
   useEffect(() => {
@@ -32,50 +88,120 @@ export default function NeighbourhoodBoundaryMap({ records, selected, onSelect }
     if (!map) return;
     const byKey = new Map(records.map(record => [neighbourhoodKey(record), record]));
     const layer = L.geoJSON(records.flatMap(record => record.boundary ? [{
-      type: 'Feature' as const,
-      geometry: record.boundary,
-      properties: { key: neighbourhoodKey(record) },
+      type: 'Feature' as const, geometry: record.boundary, properties: { key: neighbourhoodKey(record) },
     }] : []), {
-      style: ordinary,
       onEachFeature(feature, item) {
         if (!(item instanceof L.Path)) return;
         const key = feature.properties.key;
         const record = byKey.get(key);
         if (!record) return;
-        paths.current.set(key, item);
-        const title = document.createElement('span');
-        title.textContent = neighbourhoodName(record);
-        item.bindTooltip(title, { sticky: true });
-        item.on({
-          mouseover: () => item.setStyle(highlighted),
-          mouseout: () => { if (selectedKey.current !== key) item.setStyle(ordinary); },
-          click: () => onSelect(key),
+        paths.current.set(key, { path: item, record });
+        item.on('click', () => onSelect(key));
+        item.on('add', () => {
+          const target = item.getElement();
+          target?.setAttribute('tabindex', '0');
+          target?.setAttribute('role', 'button');
+          target?.setAttribute('aria-label', neighbourhoodName(record));
+          target?.addEventListener('keydown', event => {
+            if (event instanceof KeyboardEvent && (event.key === 'Enter' || event.key === ' ')) {
+              event.preventDefault();
+              onSelect(key);
+            }
+          });
         });
       },
     }).addTo(map);
     boundaries.current = layer;
-    if (layer.getBounds().isValid()) map.fitBounds(layer.getBounds(), { padding: [15, 15], maxZoom: 14 });
+    if (layer.getBounds().isValid()) map.fitBounds(layer.getBounds(), { padding: [16, 16], maxZoom: 14 });
     return () => { paths.current.clear(); boundaries.current = null; layer.remove(); };
   }, [records, onSelect]);
 
   useEffect(() => {
-    selectedKey.current = selected;
-    for (const [key, layer] of paths.current) {
-      layer.setStyle(key === selected ? highlighted : ordinary);
-      if (key === selected) layer.bringToFront();
+    for (const [key, { path, record }] of paths.current) {
+      const active = key === selected;
+      path.setStyle(boundaryStyle(record, options, active));
+      path.getElement()?.setAttribute('aria-pressed', String(active));
+      if (active) path.bringToFront();
+      path.off('mouseover mouseout');
+      path.unbindTooltip();
+      if (options.hover) {
+        const info = options.hoverField === 'district' ? record.district : options.hoverField === 'number' ? record.number : record.ward;
+        path.bindTooltip(tooltip(neighbourhoodName(record), [info]), { sticky: true });
+        path.on('mouseover', () => path.setStyle(boundaryStyle(record, options, true)));
+        path.on('mouseout', () => path.setStyle(boundaryStyle(record, options, active)));
+      }
     }
-  }, [selected, records]);
+  }, [selected, records, options]);
 
-  return (
+  useEffect(() => {
+    const selectedPath = paths.current.get(selected)?.path;
+    if (selectedPath instanceof L.Polygon) {
+      mapRef.current?.fitBounds(selectedPath.getBounds(), { padding: [22, 22], maxZoom: 15,
+        animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches });
+    }
+  }, [selected]);
+
+  useEffect(() => {
+    if (!bounds || !enabled.length) { setLoading(false); setLayers({}); return; }
+    const request = new AbortController();
+    setLoading(true);
+    const period = permitYear ? { start: `${permitYear}-01-01`, end: `${permitYear}-12-31` } : {};
+    Promise.all(enabled.map(async key => {
+      try {
+        const data = await getMunicipalLayer(key, bounds, key === 'building' || key === 'development' ? period : {}, request.signal);
+        return [key, { data }] as const;
+      } catch { return [key, { unavailable: true }] as const; }
+    })).then(entries => {
+      if (request.signal.aborted) return;
+      setLayers(Object.fromEntries(entries));
+      setLoading(false);
+    });
+    return () => request.abort();
+  }, [bounds, enabled, permitYear, retry]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const overlays = enabled.flatMap(key => {
+      const data = layers[key]?.data;
+      if (!data) return [];
+      const { label, colour } = neighbourhoodLayers[key];
+      return [L.geoJSON(data, {
+        pane: 'neighbourhood-activity',
+        style: { color: colour, weight: 2, fillOpacity: .35 },
+        pointToLayer: (feature, point) => L.circleMarker(point, {
+          pane: 'neighbourhood-activity', radius: key === 'requests' ? Math.min(12, 4 + Math.log(feature.properties.count ?? 1)) : 5,
+          color: '#fff', weight: 1, fillColor: colour, fillOpacity: .85,
+        }),
+        onEachFeature: (feature, item) => {
+          const record = feature.properties;
+          const content = () => tooltip(record.address || record.label || label, [record.neighbourhood, record.category, record.status, record.record_date]);
+          item.bindTooltip(content, { sticky: true }).bindPopup(content);
+        },
+      }).addTo(map)];
+    });
+    return () => overlays.forEach(layer => layer.remove());
+  }, [enabled, layers]);
+
+  return <div className="min-w-0">
     <div className="relative">
-      <div ref={container} role="region" aria-label="Edmonton neighbourhood boundary map" className="relative z-0 h-[370px] rounded-lg border border-slate-200 sm:h-[510px] dark:border-slate-700" />
-      <button type="button" className="absolute right-3 top-3 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-sm"
+      <div ref={container} role="region" aria-label="Edmonton neighbourhood boundary map" className="relative z-0 h-[390px] rounded-lg border border-slate-200 sm:h-[530px] dark:border-slate-700" />
+      <button type="button" className="absolute right-3 top-3 min-h-10 rounded-md border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm"
         onClick={() => {
-          const bounds = boundaries.current?.getBounds();
-          if (bounds?.isValid()) mapRef.current?.fitBounds(bounds, { padding: [15, 15], maxZoom: 14 });
-        }}>
-        Fit boundaries
-      </button>
+          const area = boundaries.current?.getBounds();
+          if (area?.isValid()) mapRef.current?.fitBounds(area, { padding: [16, 16], maxZoom: 14 });
+        }}>Fit boundaries</button>
     </div>
-  );
+    <div role="status" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+      {loading && <span>Updating activity in view…</span>}
+      {!loading && enabled.map(key => {
+        const state = layers[key];
+        return state?.unavailable ? <span key={key}>{neighbourhoodLayers[key].label} unavailable</span> : state?.data && <span key={key}>
+          {neighbourhoodLayers[key].label} · {state.data.features.length} in view{state.data.limited ? ' · zoom in for more' : ''}
+        </span>;
+      })}
+      {!loading && enabled.some(key => layers[key]?.unavailable) && <button type="button" className="font-semibold text-indigo-700 dark:text-indigo-300"
+        onClick={() => setRetry(value => value + 1)}>Retry layers</button>}
+    </div>
+  </div>;
 }
