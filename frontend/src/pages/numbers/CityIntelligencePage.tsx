@@ -1,23 +1,45 @@
 import { Building2, Search } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { citySourceLabels, getAddressContext, getCityData, type CityResult, type CityRow } from '../../api/cityData';
+import { getAddressContext, getCityData, type CityResult, type CityRow } from '../../api/cityData';
 import AssessmentHistory from '../../components/AssessmentHistory';
 import PageHeader from '../../components/shared/PageHeader';
 
 const AssessmentMap = lazy(() => import('../../components/AssessmentMap'));
 
 const sources = ['assessment', 'parcels', 'property', 'suites'] as const;
-const lookupLabels = { ...citySourceLabels, parcels: 'Parcel addresses', suites: 'Secondary suites' };
 type LookupSource = (typeof sources)[number];
 const currency = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat('en-CA');
 const card = 'home-panel min-w-0';
 const fields: Record<string, string> = {
-  suite: 'Unit', neighbourhood: 'Neighbourhood', value: 'Municipal assessment',
-  year: 'Assessment year', assessment_class: 'Assessment class', lot_area: 'Lot area (as reported)',
-  building_type: 'Building type', built_year: 'Year built', object_type: 'Parcel type', status: 'Status',
-  job_number: 'Job number', permit_type: 'Permit type', description: 'Description', issued: 'Permit issued',
+  neighbourhood: 'Neighbourhood', ward: 'Civic ward', account_number: 'Account number', suite: 'Suite',
+  value: 'Municipal assessment', year: 'Assessment year', assessment_class: 'Assessment class',
+  legal_description: 'Legal description', zoning: 'Zoning', lot_area: 'Lot size (as reported)', gross_area: 'Gross building area',
+  building_type: 'Building type', built_year: 'Year built', garage: 'Garage', object_type: 'Parcel type', status: 'Address status',
+  latitude: 'Latitude', longitude: 'Longitude', job_number: 'Suite permit number', permit_type: 'Suite permit type',
+  description: 'Suite permit description', issued: 'Suite permit issued',
 };
+
+const streetSuffixes: Record<string, string> = { ST: 'STREET', AVE: 'AVENUE', RD: 'ROAD', DR: 'DRIVE',
+  BLVD: 'BOULEVARD', CRES: 'CRESCENT', CRT: 'COURT', PL: 'PLACE', TR: 'TRAIL', CL: 'CLOSE' };
+
+function addressIdentity(address: string) {
+  const parts = address.normalize('NFKC').toUpperCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
+  if (parts.at(-1) === 'EDMONTON') parts.pop();
+  const index = parts.length - (/^(NW|NE|SW|SE)$/.test(parts.at(-1) ?? '') ? 2 : 1);
+  if (parts.length >= 3 && streetSuffixes[parts[index]]) parts[index] = streetSuffixes[parts[index]];
+  return parts.join(' ');
+}
+
+function valueText(field: string, value: NonNullable<CityRow[string]>) {
+  if (field === 'value') return formatted(value, true);
+  if (field === 'garage') {
+    if (value === true || /^(Y|YES|TRUE)$/i.test(String(value))) return 'Yes';
+    if (value === false || /^(N|NO|FALSE)$/i.test(String(value))) return 'No';
+  }
+  return String(value);
+}
+
 
 function formatted(value: CityRow[string] | undefined, money = false) {
   if (value == null || value === '' || !Number.isFinite(Number(value))) return 'Unavailable';
@@ -26,6 +48,67 @@ function formatted(value: CityRow[string] | undefined, money = false) {
 
 function SourceLink({ result }: { result: CityResult }) {
   return <a className="mt-3 inline-block text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" href={result.source_url} target="_blank" rel="noreferrer">City of Edmonton dataset</a>;
+}
+
+function PropertySearchResults({ lookup }: { lookup: Partial<Record<LookupSource, CityResult | null>> }) {
+  const properties = new Map<string, { address: string; records: CityRow[] }>();
+  const links = new Set<string>();
+  for (const source of sources) {
+    const result = lookup[source];
+    for (const record of result?.records ?? []) {
+      const address = String(record.address || [record.number, record.street].filter(Boolean).join(' '));
+      if (!address) continue;
+      const key = addressIdentity(String(record.address_key || address));
+      const property = properties.get(key) ?? { address, records: [] };
+      property.records.push(record);
+      properties.set(key, property);
+      if (result?.source_url) links.add(result.source_url);
+    }
+  }
+  if (!properties.size) return <p className="text-sm text-slate-500 dark:text-slate-400">
+    {Object.values(lookup).some(Boolean) ? 'No matching city records.' : 'Property records could not be loaded. Try again.'}
+  </p>;
+
+  return <>
+    {[...properties].map(([key, { address, records }]) => {
+      const accounts = [...new Set(records.flatMap(row => typeof row.account_number === 'string' && row.account_number ? [row.account_number] : []))];
+      const multipleUnits = accounts.length > 1 || new Set(records.flatMap(row => row.suite ? [String(row.suite)] : [])).size > 1;
+      return <div className="space-y-2 border-b border-slate-200 pb-3 last:border-b-0 dark:border-slate-700" key={key}>
+        <h5 className="break-words font-semibold">{address}</h5>
+        <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-700">
+          {Object.entries(fields).map(([field, label]) => {
+            const values = new Map<string, { text: string; variants: Set<string> }>();
+            for (const record of records) {
+              const value = record[field];
+              if (value == null || value === '') continue;
+              const text = valueText(field, value);
+              const identity = text.normalize('NFKC').toLocaleUpperCase('en-CA');
+              const entry = values.get(identity) ?? { text, variants: new Set<string>() };
+              const { variants } = entry;
+              if (field !== 'suite' && record.suite) variants.add(`Suite ${record.suite}`);
+              if (field !== 'account_number' && record.account_number && accounts.length > 1) variants.add(`Account ${record.account_number}`);
+              values.set(identity, entry);
+            }
+            if (!values.size) return null;
+            return <div key={field} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-2 py-1.5">
+              <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+              <dd className="space-y-1 break-words text-right font-medium">
+                {[...values.values()].map(({ text, variants }) => <div key={text}>{text}
+                  {(multipleUnits || values.size > 1) && variants.size > 0 && <small className="block font-normal text-slate-500 dark:text-slate-400">{[...variants].join(' · ')}</small>}
+                </div>)}
+              </dd>
+            </div>;
+          })}
+        </dl>
+        {accounts.map(account => <AssessmentHistory key={account} scope="account" value={account} />)}
+      </div>;
+    })}
+    {links.size > 0 && <details className="text-xs text-slate-500 dark:text-slate-400">
+      <summary className="cursor-pointer">City data sources</summary>
+      <ul className="mt-1 space-y-1">{[...links].map(url => <li key={url}><a href={url} target="_blank" rel="noreferrer"
+        className="text-indigo-700 hover:underline dark:text-indigo-300">{url.split('/').at(-1)}</a></li>)}</ul>
+    </details>}
+  </>;
 }
 
 export default function CityIntelligencePage() {
@@ -58,12 +141,13 @@ export default function CityIntelligencePage() {
           setSearching(true);
           setLookup(null);
           const streetAddress = address.trim();
-          const [assessment, property, context] = await Promise.all([
+          const [assessment, context] = await Promise.all([
             getCityData('assessment', 'lookup', { address: streetAddress }).catch(() => null),
-            getCityData('property', 'lookup', { address: streetAddress }).catch(() => null),
-            getAddressContext(streetAddress).catch(() => ({ parcels: null, suites: null })),
+            getAddressContext(streetAddress).catch(() => ({ parcels: null, property: null, suites: null })),
           ]);
-          setLookup({ assessment, property, ...context });
+          const property = context.property?.records?.length ? context.property
+            : await getCityData('property', 'lookup', { address: streetAddress }).catch(() => context.property);
+          setLookup({ ...context, assessment, property });
           setSearching(false);
         }}>
           <input required aria-label="Edmonton address" placeholder="Street number and street name" value={address} onChange={event => setAddress(event.target.value)}
@@ -73,33 +157,11 @@ export default function CityIntelligencePage() {
       </section>
 
       <Suspense fallback={<p role="status" className={card}>Loading assessment map…</p>}>
-        <AssessmentMap preview={<>
-          {(searching || lookup) && <section aria-label="Address search results" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
+        <AssessmentMap preview={(searching || lookup) ? <section aria-label="Address search results" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
             <h4 className="text-sm font-semibold">Address search results</h4>
             {searching && <p role="status" className="text-sm text-slate-500">Searching…</p>}
-            {lookup && <div className="space-y-2">
-              {sources.map(source => {
-                const result = lookup[source];
-                return <section key={source} className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                  <h5 className="text-sm font-semibold">{lookupLabels[source]}</h5>
-                  {!result ? <p className="text-sm text-slate-500">Dataset unavailable for this search.</p> : <>
-                    {result.records?.length ? <ul className="divide-y divide-slate-200 dark:divide-slate-700">
-                      {result.records.map((row, index) => <li key={index} className="py-2 text-sm">
-                        <p className="font-semibold">{row.address || [row.number, row.street].filter(Boolean).join(' ')}</p>
-                        <dl className="mt-1 space-y-1">{Object.entries(fields).map(([key, label]) => row[key] != null && row[key] !== '' && (
-                          <div key={key} className="flex justify-between gap-2"><dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt><dd className="break-words text-right font-medium">{key === 'value' ? formatted(row[key], true) : row[key]}</dd></div>
-                        ))}</dl>
-                        {source === 'assessment' && typeof row.account_number === 'string' && row.account_number &&
-                          <AssessmentHistory scope="account" value={row.account_number} />}
-                      </li>)}
-                    </ul> : <p className="text-sm text-slate-500">No matching city records.</p>}
-                    <SourceLink result={result} />
-                  </>}
-                </section>;
-              })}
-            </div>}
-          </section>}
-        </>} />
+            {lookup && <PropertySearchResults lookup={lookup} />}
+          </section> : null} />
       </Suspense>
       <section aria-labelledby="city-assessments-heading" className={`${card} space-y-2`}>
         <h2 id="city-assessments-heading" className="home-section-title">Residential assessments</h2>
@@ -123,7 +185,7 @@ export default function CityIntelligencePage() {
               <table className="w-full text-left text-sm">
                 <caption className="sr-only">Residential assessment records and average values by neighbourhood</caption>
                 <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800"><tr><th scope="col" className="p-2">Neighbourhood</th><th scope="col" className="p-2 text-right">Records</th><th scope="col" className="p-2 text-right">Average assessment</th></tr></thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">{visibleNeighbourhoods.map(row => <tr key={row.neighbourhood}><td className="p-2">{row.neighbourhood}</td><td className="p-2 text-right tabular-nums">{formatted(row.records)}</td><td className="p-2 text-right tabular-nums">{formatted(row.average_assessment, true)}</td></tr>)}</tbody>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">{visibleNeighbourhoods.map(row => <tr key={String(row.neighbourhood)}><td className="p-2">{row.neighbourhood}</td><td className="p-2 text-right tabular-nums">{formatted(row.records)}</td><td className="p-2 text-right tabular-nums">{formatted(row.average_assessment, true)}</td></tr>)}</tbody>
               </table>
             </div> : <p className="text-sm text-slate-500">No matching neighbourhoods.</p>}
           </>}

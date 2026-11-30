@@ -42,6 +42,9 @@ FIELDS = {
     "address": ("address", "site_address", "property_address"),
     "suite": ("suite", "unit_number"),
     "lot_area": ("lot_area", "lot_size"),
+    "legal_description": ("legal_description",),
+    "zoning": ("zoning",),
+    "gross_area": ("total_gross_area",),
     "building_type": ("building_type", "job_category"),
     "built_year": ("year_built", "building_year_built"),
     "issued": ("issue_date", "issued_date", "permit_issue_date", "permit_date", "issueddate"),
@@ -291,7 +294,7 @@ def property_lookup(dataset, fields, address):
         where = f"upper({fields['address']}) LIKE {quoted(address + '%')}"
     select = select_fields(fields, (
         "number", "street", "address", "suite", "neighbourhood", "value", "year", "account_number",
-        "assessment_class", "lot_area", "building_type", "built_year",
+        "assessment_class", "lot_area", "building_type", "built_year", "ward", "garage", "legal_description", "zoning", "gross_area",
         "issued", "permit_number", "description",
     ))
     return {"records": rows(dataset, **{"$select": select, "$where": where, "$limit": 15})}
@@ -330,7 +333,7 @@ class EdmontonDataView(APIView):
             except (ValueError, OverflowError):
                 return Response({"detail": "Check the map area, assessment class, and assessed value filters."}, status=400)
             variant = str((bounds, filters))
-        version = "v3" if source == "assessment" and operation == "summary" else "v2"
+        version = "v3" if (source == "assessment" and operation == "summary") or operation == "lookup" else "v2"
         key = f"atlas:edmonton:data:{version}:{dataset}:{source}:{operation}:{sha256(variant.encode()).hexdigest()}"
         cached = cache.get(key)
         if cached is not None:

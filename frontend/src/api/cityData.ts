@@ -2,7 +2,7 @@ import type { MultiPolygon, Polygon } from 'geojson';
 import { getJson } from './http';
 
 export type CitySource = 'assessment' | 'property' | 'building' | 'development';
-export type CityRow = Record<string, string | number | null>;
+export type CityRow = Record<string, string | number | boolean | null>;
 export type CityResult = {
   source_url: string;
   year?: string | null;
@@ -18,7 +18,7 @@ export function getCityData(source: CitySource, operation: 'summary' | 'lookup' 
 }
 
 export const getAddressContext = (address: string) =>
-  getJson<Record<'parcels' | 'suites', CityResult | null>>(
+  getJson<Record<'parcels' | 'property' | 'suites', CityResult | null>>(
     `/api/property-intelligence/address-context/?${new URLSearchParams({ address })}`,
   );
 

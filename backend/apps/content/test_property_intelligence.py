@@ -259,6 +259,16 @@ class PropertyIntelligenceTests(TestCase):
     def test_address_context_pairs_published_parcels_and_secondary_suites(self):
         parcel = self.seed("parcels", address="42 Main Street NW", address_key="42 MAIN STREET NW")
         suite = self.seed("suites", address="42 Main Street NW", address_key="42 MAIN STREET NW")
+        property_record = self.seed("properties", address="42 Main Street NW", address_key="42 MAIN STREET NW")
+        DATASETS["properties"].source_table.objects.create(
+            atlas_record=property_record, account_number="00123", legal_description="Plan 101, Lot 4",
+            zoning="RS", lot_size=563.82, year_built=1951, garage=False,
+        )
+        unrelated = DATASETS["properties"].table.objects.create(
+            generation=property_record.generation, source_id="unrelated", address="10650 61 Street NW",
+            address_key="10650 61 STREET NW",
+        )
+        DATASETS["properties"].source_table.objects.create(atlas_record=unrelated, account_number="6040106")
         DATASETS["parcels"].source_table.objects.create(atlas_record=parcel, object_type="Parcel", sub_address="A")
         DATASETS["suites"].source_table.objects.create(atlas_record=suite, job_number="0001", permit_type="Secondary suite")
         url = "/api/property-intelligence/address-context/"
@@ -266,6 +276,13 @@ class PropertyIntelligenceTests(TestCase):
         self.client.force_authenticate(self.user)
         result = self.client.get(url, {"address": "42 Main St"}).json()
         self.assertEqual(result["parcels"]["records"][0]["object_type"], "Parcel")
+        property_rows = result["property"]["records"]
+        self.assertEqual(len(property_rows), 1)
+        self.assertEqual(property_rows[0]["account_number"], "00123")
+        self.assertEqual(property_rows[0]["legal_description"], "Plan 101, Lot 4")
+        self.assertEqual(property_rows[0]["zoning"], "RS")
+        self.assertEqual(property_rows[0]["lot_area"], 563.82)
+        self.assertIs(property_rows[0]["garage"], False)
         self.assertEqual(result["suites"]["records"][0]["job_number"], "0001")
         self.assertEqual(self.client.get(url, {"address": "42 Main St SE"}).json()["suites"]["records"], [])
         self.assertEqual(self.client.get(url, {"address": "Main Street"}).status_code, 400)

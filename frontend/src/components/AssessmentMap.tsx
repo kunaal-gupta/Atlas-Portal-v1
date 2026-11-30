@@ -398,9 +398,9 @@ export default function AssessmentMap({ preview }: { preview: ReactNode }) {
             </div>
           </div>
           <MapDataPreview title="Assessment preview">
-            {selection ? <AssessmentSelectionPreview selection={selection} clear={() => setSelection(null)} />
-              : view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">Select an assessment or neighbourhood on the map to see its details.</p>}
             {preview}
+            {selection ? <AssessmentSelectionPreview selection={selection} clear={() => setSelection(null)} />
+              : !preview && view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">Select an assessment or neighbourhood on the map to see its details.</p>}
           </MapDataPreview>
         </div>
       </div>

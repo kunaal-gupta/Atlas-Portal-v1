@@ -393,14 +393,21 @@ class MunicipalAddressContextView(APIView):
         matches = Q(address_key=address) | Q(address_key__startswith=address + " ")
         result = {}
         for key, fields in {
+            "property": {
+                "account_number": "account_number", "suite": "suite", "legal_description": "legal_description",
+                "zoning": "zoning", "lot_size": "lot_area", "total_gross_area": "gross_area",
+                "year_built": "built_year", "garage": "garage", "ward": "ward",
+                "latitude": "latitude", "longitude": "longitude",
+            },
             "parcels": {"sub_address": "suite", "object_type": "object_type", "city_status": "status"},
             "suites": {"job_number": "job_number", "permit_type": "permit_type", "permit_description": "description",
                        "permit_issued_date": "issued", "statscan_building_type": "building_type"},
         }.items():
-            if key not in states:
+            dataset_key = "properties" if key == "property" else key
+            if dataset_key not in states:
                 result[key] = None
                 continue
-            matches_in_dataset = live_records(key, states).filter(matches).select_related("city_data")
+            matches_in_dataset = live_records(dataset_key, states).filter(matches).select_related("city_data")
             rows = []
             for row in matches_in_dataset.order_by(F("record_date").desc(nulls_last=True), "pk")[:15]:
                 city_record = getattr(row, "city_data", None)
@@ -409,6 +416,6 @@ class MunicipalAddressContextView(APIView):
                 values = {alias: getattr(city_record, field) for field, alias in fields.items()}
                 if values.get("issued"):
                     values["issued"] = values["issued"].astimezone(EDMONTON).date().isoformat()
-                rows.append({"address": row.address, "neighbourhood": row.neighbourhood, **values})
-            result[key] = {"source_url": city_url(key), "records": rows}
+                rows.append({"address": row.address, "address_key": row.address_key, "neighbourhood": row.neighbourhood, **values})
+            result[key] = {"source_url": city_url(dataset_key), "records": rows}
         return Response(result)
