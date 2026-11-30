@@ -12,14 +12,14 @@ export type CityResult = {
   records?: CityRow[];
 };
 
-export function getCityData(source: CitySource, operation: 'summary' | 'lookup' | 'recent', filters: Record<string, string> = {}) {
+export function getCityData(source: CitySource, operation: 'summary' | 'lookup' | 'recent', filters: Record<string, string> = {}, signal?: AbortSignal) {
   const query = new URLSearchParams(filters);
-  return getJson<CityResult>(`/api/city-data/${source}/${operation}/?${query}`);
+  return getJson<CityResult>(`/api/city-data/${source}/${operation}/?${query}`, signal);
 }
 
-export const getAddressContext = (address: string) =>
+export const getAddressContext = (address: string, signal?: AbortSignal) =>
   getJson<Record<'parcels' | 'property' | 'suites', CityResult | null>>(
-    `/api/property-intelligence/address-context/?${new URLSearchParams({ address })}`,
+    `/api/property-intelligence/address-context/?${new URLSearchParams({ address })}`, signal,
   );
 
 export const citySourceLabels: Record<CitySource, string> = {
