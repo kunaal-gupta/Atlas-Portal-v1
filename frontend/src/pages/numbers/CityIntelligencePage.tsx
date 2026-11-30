@@ -15,7 +15,7 @@ const card = 'home-panel min-w-0';
 const fields: Record<string, string> = {
   neighbourhood: 'Neighbourhood', ward: 'Civic ward', account_number: 'Account number', suite: 'Suite',
   value: 'Municipal assessment', year: 'Assessment year', assessment_class: 'Assessment class',
-  plan: 'Plan', block: 'Block', lot: 'Lot', legal_unit: 'Legal unit', legal_description: 'Legal description', zoning: 'Zoning', lot_area: 'Lot size', gross_area: 'Gross building area (as reported)',
+  plan: 'Plan', block: 'Block', lot: 'Lot', legal_unit: 'Legal unit', legal_description: 'Legal description', zoning: 'Zoning', lot_area: 'Lot size (as reported)', gross_area: 'Gross building area (as reported)',
   building_type: 'Building type', built_year: 'Year built', garage: 'Garage', object_type: 'Parcel type', status: 'Address status',
   latitude: 'Latitude', longitude: 'Longitude',
 };
@@ -24,6 +24,10 @@ const suiteFields = {
   permit_address: 'Suite permit address', dwelling_units: 'Dwelling units added', description: 'Suite permit description', issued: 'Suite permit issued',
   building_type: 'Building type',
 };
+
+const sentenceCaseFields = new Set([
+  'neighbourhood', 'ward', 'assessment_class', 'building_type', 'object_type', 'status', 'permit_type', 'description',
+]);
 
 const detailRow = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-2 py-1.5';
 
@@ -41,10 +45,12 @@ function addressIdentity(address: string) {
 function valueText(field: string, value: NonNullable<CityRow[string]>) {
   const text = String(value).trim();
   if (field === 'value') return Number.isFinite(Number(text)) ? `${formatted(value, true)} CAD` : text;
-  if (field === 'lot_area' && Number.isFinite(Number(text))) return `${formatted(value)} m²`;
   if (field === 'garage') {
     if (/^(Y|YES|TRUE)$/i.test(text)) return 'Yes';
     if (/^(N|NO|FALSE)$/i.test(text)) return 'No';
+  }
+  if (sentenceCaseFields.has(field)) {
+    return text.toLocaleLowerCase('en-CA').replace(/\p{L}/u, letter => letter.toLocaleUpperCase('en-CA'));
   }
   return text;
 }
