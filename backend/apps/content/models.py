@@ -360,6 +360,7 @@ class CityBoundaryData(models.Model):
 
     class Meta:
         db_table = "Neighbourhood boundaries"
+        verbose_name_plural = "Neighbourhood boundaries"
 
 
 class CityParcel(MunicipalRecord):
@@ -384,6 +385,7 @@ class CityParcelData(models.Model):
 
     class Meta:
         db_table = "Parcel Addresses"
+        verbose_name_plural = "Parcel addresses"
 
 
 class CityBuilding(MunicipalRecord):
@@ -421,6 +423,7 @@ class CityBuildingData(models.Model):
 
     class Meta:
         db_table = "Building Permits"
+        verbose_name_plural = "Building permits"
 
 
 class CityDevelopment(MunicipalRecord):
@@ -452,6 +455,7 @@ class CityDevelopmentData(models.Model):
 
     class Meta:
         db_table = "Development Permits"
+        verbose_name_plural = "Development permits"
 
 
 class CityZoning(MunicipalRecord):
@@ -472,6 +476,7 @@ class CityZoningData(models.Model):
 
     class Meta:
         db_table = "Zoning Bylaws"
+        verbose_name_plural = "Zoning bylaws"
 
 
 class CityOverlay(MunicipalRecord):
@@ -490,6 +495,7 @@ class CityOverlayData(models.Model):
 
     class Meta:
         db_table = "Zoning Overlays"
+        verbose_name_plural = "Zoning overlays"
 
 
 class CitySuite(MunicipalRecord):
@@ -515,6 +521,7 @@ class CitySuiteData(models.Model):
 
     class Meta:
         db_table = "Secondary Suites"
+        verbose_name_plural = "Secondary suites"
 
 
 class CityHistoric(MunicipalRecord):
@@ -541,6 +548,7 @@ class CityHistoricData(models.Model):
 
     class Meta:
         db_table = "Historic Resources"
+        verbose_name_plural = "Historic resources"
 
 
 class CityAssessment(MunicipalRecord):
@@ -572,6 +580,7 @@ class CityAssessmentData(models.Model):
 
     class Meta:
         db_table = "Property Assessments"
+        verbose_name_plural = "Property assessments"
 
 
 class CityProperty(MunicipalRecord):
@@ -600,6 +609,7 @@ class CityPropertyData(models.Model):
 
     class Meta:
         db_table = "Property Information"
+        verbose_name_plural = "Property information"
 
 
 class CityRenewal(MunicipalRecord):
@@ -617,6 +627,7 @@ class CityRenewalData(models.Model):
 
     class Meta:
         db_table = "Neighbourhood & Alley Renewal"
+        verbose_name_plural = "Neighbourhood & alley renewal"
 
 
 class CityRequest(MunicipalRecord):
@@ -655,6 +666,7 @@ class CityRequestData(models.Model):
 
     class Meta:
         db_table = "311 Requests"
+        verbose_name_plural = "311 requests"
 
 
 class MunicipalImportRun(models.Model):

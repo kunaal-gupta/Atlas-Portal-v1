@@ -1,11 +1,14 @@
 """Portal endpoints backed by published Edmonton database snapshots."""
 
 import json
+from calendar import monthrange
+from collections import Counter
 from datetime import date, timedelta
 from itertools import islice
+from math import cos, isfinite, radians
 
-from django.db.models import Avg, Count, Q, Sum
-from django.db.models.functions import TruncMonth
+from django.db.models import Avg, Count, F, Q, Sum
+from django.db.models.functions import Power, TruncMonth
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.response import Response
@@ -26,7 +29,10 @@ SPATIAL_SOURCES = ("boundaries", "zoning", "overlays", "renewal")
 
 
 def snapshots():
-    return {row.dataset: row for row in MunicipalSnapshot.objects.exclude(generation=None)}
+    published = MunicipalSnapshot.objects.exclude(generation=None).only(
+        "dataset", "generation", "imported_at", "rows", "geo_rows",
+    )
+    return {row.dataset: row for row in published}
 
 
 def live_records(key, states):
@@ -140,10 +146,36 @@ class PropertyLayerView(APIView):
             })
 
         if key in ("building", "development"):
+            try:
+                start, end = (date.fromisoformat(request.query_params[name]) if request.query_params.get(name) else None
+                              for name in ("start", "end"))
+                if start and end and start > end:
+                    raise ValueError
+                if start:
+                    records = records.filter(record_date__gte=start)
+                if end:
+                    records = records.filter(record_date__lte=end)
+                if status := request.query_params.get("status", "").strip()[:100]:
+                    records = records.filter(status__iexact=status)
+                if radius := request.query_params.get("radius"):
+                    metres = int(radius)
+                    lat, lng = map(float, request.query_params["center"].split(","))
+                    if metres not in (500, 1000, 5000) or not all(map(isfinite, (lat, lng))) or not (52 <= lat <= 55 and -116 <= lng <= -111):
+                        raise ValueError
+                    lat_scale = 111195
+                    lng_scale = lat_scale * cos(radians(lat))
+                    records = area_records(records, (lat - metres / lat_scale, lng - metres / lng_scale,
+                                                     lat + metres / lat_scale, lng + metres / lng_scale))
+                    records = records.alias(distance_squared=(
+                        Power(((F("south") + F("north")) / 2.0 - lat) * lat_scale, 2)
+                        + Power(((F("west") + F("east")) / 2.0 - lng) * lng_scale, 2)
+                    )).filter(distance_squared__lte=metres**2)
+            except (KeyError, ValueError, OverflowError):
+                return Response({"detail": "Invalid permit filters."}, status=400)
             records = records.order_by("-record_date", "-pk")
         else:
             records = records.order_by("pk")
-        if key in ("boundaries", "zoning", "overlays"):
+        if key == "boundaries":
             records = (row for row in records.iterator(chunk_size=100) if active_boundary(row))
             sample = list(islice(records, MAP_LIMIT + 1))
         else:
@@ -178,7 +210,7 @@ class MunicipalLookupView(APIView):
             if key == "boundaries":
                 records = records.filter(Q(label__icontains=query) | Q(neighbourhood__icontains=query))
             else:
-                records = records.filter(Q(address_key=normalized) | Q(address_key__startswith=normalized + " "))
+                records = records.filter(Q(address_key=normalized) | Q(address_key__startswith=normalized))
             for row in records.order_by("pk")[:15]:
                 if key == "boundaries" and not active_boundary(row):
                     continue
@@ -255,7 +287,7 @@ class MunicipalAnalyticsView(APIView):
     permission_classes = [HasPortalAccess]
 
     def get(self, request):
-        today = timezone.localdate()
+        today = timezone.localdate(timezone=EDMONTON)
         try:
             year = int(request.query_params.get("year", today.year))
             if not 2000 <= year <= today.year:
@@ -264,15 +296,36 @@ class MunicipalAnalyticsView(APIView):
             return Response({"detail": "Choose a valid permit year."}, status=400)
         states = snapshots()
         results = {}
+        neighbourhood_counts = Counter()
+        neighbourhood = request.query_params.get("neighbourhood", "").strip()[:200]
+        end = min(date(year + 1, 1, 1), today + timedelta(days=1))
+        previous_end = date(year, 1, 1) if year < today.year else date(
+            year - 1, today.month, min(today.day, monthrange(year - 1, today.month)[1]),
+        ) + timedelta(days=1)
         for key in ("building", "development"):
             records = live_records(key, states)
-            dated = records.filter(record_date__gte=date(year, 1, 1), record_date__lt=date(year + 1, 1, 1))
+            if neighbourhood:
+                records = records.filter(neighbourhood__iexact=neighbourhood)
+            dated = records.filter(record_date__gte=date(year, 1, 1), record_date__lt=end)
+            metrics = dated.aggregate(total=Count("id"), construction_value=Sum("amount"))
+            metrics["previous_total"] = records.filter(
+                record_date__gte=date(year - 1, 1, 1), record_date__lt=previous_end,
+            ).count()
+            metrics["units_added"] = dated.aggregate(total=Sum("city_data__units_added"))["total"] if key == "building" else None
+            by_neighbourhood = list(dated.exclude(neighbourhood="").values("neighbourhood")
+                                    .annotate(count=Count("id")).order_by("-count", "neighbourhood"))
+            for item in by_neighbourhood:
+                neighbourhood_counts[item["neighbourhood"]] += item["count"]
             results[key] = {
                 "available": key in states, "source_url": city_url(key),
                 "undated": records.filter(record_date__isnull=True).count(),
+                **metrics,
                 "months": list(dated.annotate(month=TruncMonth("record_date")).values("month")
                                .annotate(count=Count("id"), declared_value=Sum("amount")).order_by("month")),
-                "neighbourhoods": list(dated.exclude(neighbourhood="").values("neighbourhood")
-                                       .annotate(count=Count("id")).order_by("-count", "neighbourhood")[:12]),
+                "neighbourhoods": by_neighbourhood[:12],
             }
-        return Response({"year": year, "results": results})
+        ranking = sorted(neighbourhood_counts.items(), key=lambda item: (-item[1], item[0]))[:5]
+        return Response({
+            "year": year, "results": results,
+            "neighbourhoods": [{"neighbourhood": name, "count": count} for name, count in ranking],
+        })

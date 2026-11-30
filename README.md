@@ -327,6 +327,16 @@ snapshot bookkeeping and indexed map fields in separate internal tables. Map res
 to the visible Edmonton viewport. The 311 layer shows 90-day counts grouped
 by neighbourhood and category.
 
+**Data explorer** browses the published datasets using server-side filters,
+sorting, and pagination. CSV and Excel XML exports stream the filtered rows
+from those same tables. Django Admin also lists each City dataset as read-only.
+Saved properties and table filters are stored in the current browser.
+
+Map Explorer uses OpenStreetMap for light, dark, and zoning views. To enable
+Satellite, set `VITE_PROPERTY_SATELLITE_TILES` to an XYZ tile URL licensed for
+your deployment and `VITE_PROPERTY_SATELLITE_ATTRIBUTION` to its attribution
+text before building the frontend.
+
 | Refresh cadence | City datasets |
 | --- | --- |
 | Daily | Building permits `24uj-dj8v`, development permits `2ccn-pwtu` |

@@ -5,7 +5,7 @@ from threading import Thread
 from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
-from django.db.models import OuterRef, Subquery
+from django.db.models import JSONField, OuterRef, Subquery, TextField
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -16,6 +16,7 @@ from .city_data import CityDataError, rows
 from .models import MunicipalImportRun, MunicipalSnapshot
 from .municipal_import import claimable_imports, metadata_for
 from .municipal_sources import DATASETS
+from .municipal_source_fields import source_fields
 
 
 @admin.register(MunicipalSnapshot)
@@ -184,3 +185,48 @@ class MunicipalImportRunAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+class MunicipalDatasetAdmin(admin.ModelAdmin):
+    """Read-only inspection of published City source rows."""
+
+    show_full_result_count = False
+    list_per_page = 50
+    ordering = ("pk",)
+
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request)
+        dataset = next(key for key, source in DATASETS.items() if source.source_table is self.model)
+        generation = MunicipalSnapshot.objects.filter(dataset=dataset).values_list("generation", flat=True).first()
+        return queryset.filter(atlas_record__generation=generation) if generation else queryset.none()
+
+    def get_list_display(self, request):
+        fields = [field.name for field in source_fields(self.model) if not isinstance(field, JSONField)]
+        useful = ("city_address", "building_address", "name_of_historic_resource", "descriptive_name",
+                  "house_number", "street_name", "city_neighbourhood", "neighbourhood_name",
+                  "work_type", "permit_type", "construction_value", "assessed_value",
+                  "issue_date", "permit_date", "city_status", "request_status")
+        priority = [name for name in useful if name in fields]
+        return ("pk", *priority, *(name for name in fields if name not in priority))[:9]
+
+    def get_search_fields(self, request):
+        return tuple(field.name for field in source_fields(self.model) if isinstance(field, TextField))
+
+    def get_fields(self, request, obj=None):
+        return ("pk", *(field.name for field in source_fields(self.model)))
+
+    def get_readonly_fields(self, request, obj=None):
+        return self.get_fields(request, obj)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+for dataset in DATASETS.values():
+    admin.site.register(dataset.source_table, MunicipalDatasetAdmin)
