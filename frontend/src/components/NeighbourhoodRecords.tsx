@@ -1,4 +1,4 @@
-import { Building2, Construction, FileText, Landmark, LoaderCircle, MapPin, X } from 'lucide-react';
+import { Building2, Construction, FileText, Landmark, LoaderCircle, MapPin, Map as MapIcon, Layers, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   getMunicipalExplorer, getNeighbourhoodPermits,
@@ -99,10 +99,11 @@ function formatValue(value: unknown, kind: string, id: string) {
 }
 
 const locationFields = new Set(['latitude', 'longitude', 'location', 'geometry_point', 'point_location']);
-const descriptionFields = ['job_description', 'description_of_development'];
+const descriptionFields = ['job_description', 'description_of_development', 'description', 'overlay_descr'];
 const summaryFields = ['issue_date', 'permit_date', 'permit_type', 'work_type', 'construction_value', 'permit_class', 'zoning'];
 const fieldLabels: Record<string, string> = {
   record_id: 'Record ID', row_id: 'Row ID', neighbourhood_id: 'Neighbourhood ID', neighbourhood_numberr: 'Neighbourhood number',
+  overlay_descr: 'Overlay description', bylaw_no: 'Bylaw number', agreement_no: 'Agreement number',
   zoning_id: 'Zoning ID', zoning_descr: 'Zoning description',
   warning_type_1: 'Primary heritage designation', warning_type_2: 'Secondary heritage designation',
   warning_type_3: 'Additional heritage designation', bia: 'BIA', description_of_development: 'Description of development',
@@ -124,9 +125,11 @@ function RecordFacts({ facts }: { facts: { id: string; value: string }[] }) {
   </ul>;
 }
 
-export type NeighbourhoodRecordKind = NeighbourhoodPermit | 'historic' | 'renewal';
+export type NeighbourhoodRecordKind = NeighbourhoodPermit | 'historic' | 'renewal' | 'zoning' | 'overlays';
 
 const recordPresentation = {
+  zoning: { title: 'Zoning bylaw', icon: MapIcon, accent: 'bg-violet-50 text-violet-800 dark:bg-violet-950/50 dark:text-violet-200' },
+  overlays: { title: 'Zoning overlay', icon: Layers, accent: 'bg-pink-50 text-pink-800 dark:bg-pink-950/50 dark:text-pink-200' },
   building: { title: 'Building permit', icon: Building2, accent: 'bg-blue-50 text-blue-800 dark:bg-blue-950/50 dark:text-blue-200' },
   development: { title: 'Development permit', icon: FileText, accent: 'bg-orange-50 text-orange-800 dark:bg-orange-950/50 dark:text-orange-200' },
   historic: { title: 'Historic resource', icon: Landmark, accent: 'bg-purple-50 text-purple-800 dark:bg-purple-950/50 dark:text-purple-200' },
@@ -149,7 +152,8 @@ export function NeighbourhoodRecordDialog({ kind, id, close }: { kind: Neighbour
 
   const result = data?.results[0];
   const { title, icon: Icon, accent } = recordPresentation[kind];
-  const nameField = kind === 'historic' ? 'name_of_historic_resource' : kind === 'renewal' ? 'type' : '';
+  const nameField = { historic: 'name_of_historic_resource', renewal: 'type', zoning: 'zoning', overlays: 'overlay_code',
+    building: '', development: '' }[kind];
   const sourceName = result?.values[nameField];
   const name = typeof sourceName === 'string' ? sourceName.trim() : '';
   const address = result?.record.address?.trim();

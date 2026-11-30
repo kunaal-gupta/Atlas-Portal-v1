@@ -7,12 +7,17 @@ from datetime import date, timedelta
 from itertools import islice
 from math import cos, isfinite, radians
 
+from django.core.cache import cache
 from django.db.models import Avg, Count, F, Q, Sum, TextField, Value
 from django.db.models.functions import Coalesce, NullIf, Power, TruncMonth
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from shapely import make_valid
+from shapely.errors import ShapelyError
+from shapely.geometry import shape
+from shapely.prepared import prep
 
 from .city_data import parse_map_bounds
 from .models import MunicipalSnapshot
@@ -338,6 +343,66 @@ class MunicipalAnalyticsView(APIView):
         })
 
 
+ZONING_LAYERS = {"zoning": "zoning_bylaw", "overlays": "zoning_overlay"}
+
+
+def zoning_label(key, row):
+    source = getattr(row, "city_data", None)
+    if source is None:
+        return row.label or DATASETS[key].label
+    values = (
+        (source.zoning, source.description, source.agreement_no, source.dc2_sub_area)
+        if key == "zoning" else (source.overlay_code, source.overlay_descr, source.bylaw_no)
+    )
+    return " · ".join(dict.fromkeys(value for value in values if value)) or row.label or DATASETS[key].label
+
+
+def polygon_shape(geometry):
+    if not geometry or geometry.get("type") not in ("Polygon", "MultiPolygon"):
+        return None
+    try:
+        polygon = shape(geometry)
+        return polygon if polygon.is_valid else make_valid(polygon)
+    except (ShapelyError, ValueError, TypeError):
+        return None
+
+
+def neighbourhood_zoning(states, name):
+    sections = {key: {"available": False, "count": 0, "records": []} for key in ZONING_LAYERS}
+    if "boundaries" not in states or not ZONING_LAYERS.keys() & states.keys():
+        return sections
+    boundaries = live_records("boundaries", states).filter(
+        Q(city_data__name__iexact=name) | Q(city_data__descriptive_name__iexact=name),
+        geometry__isnull=False,
+    ).select_related("city_data").order_by(F("city_data__effective_start_date").desc(nulls_last=True), "pk")
+    boundary = next((row for row in boundaries if active_boundary(row)), None)
+    if boundary is None:
+        return sections
+    generations = ":".join(str(states[key].generation) for key in ZONING_LAYERS if key in states)
+    cache_key = f"atlas:neighbourhood-zoning:{boundary.pk}:{generations}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+    polygon = polygon_shape(boundary.geometry)
+    if polygon is None or polygon.is_empty:
+        return sections
+    prepared = prep(polygon)
+    west, south, east, north = polygon.bounds
+    for key in ZONING_LAYERS:
+        if key not in states:
+            continue
+        candidates = area_records(live_records(key, states), (south, west, north, east)).select_related("city_data")
+        records = {}
+        for row in candidates.order_by("pk").iterator(chunk_size=100):
+            candidate = polygon_shape(row.geometry)
+            if candidate is not None and prepared.intersects(candidate) and polygon.relate_pattern(candidate, "2********"):
+                label = zoning_label(key, row)
+                records.setdefault(label, {**record_summary(row), "label": label})
+        sections[key] = {"available": True, "count": len(records), "records": sorted(records.values(), key=lambda row: row["label"])}
+    cache.set(cache_key, sections, 3600)
+    return sections
+
+
 NEIGHBOURHOOD_PREVIEW_SIZE = 6
 
 
@@ -396,7 +461,7 @@ class MunicipalNeighbourhoodView(APIView):
             matches, city_data__mill_class_1__iexact="Residential",
         ).aggregate(count=Count("city_data__assessed_value"), average=Avg("city_data__assessed_value"))
         return Response({
-            "sections": sections,
+            "sections": {**sections, **neighbourhood_zoning(states, name)},
             "assessments": {"available": "assessments" in states, **assessments},
             "requests": {"available": "requests" in states, "count": requests.count(), "days": 90, "categories": categories},
         })
@@ -426,6 +491,33 @@ def suite_civic_key(key):
         if key.startswith(prefix + " ") and (civic := key[len(prefix) + 1:]) and civic[0].isdigit():
             return address_key(civic)
     return key
+
+
+def address_zoning(states, matches):
+    result = {key: None for key in ZONING_LAYERS}
+    if not ZONING_LAYERS.keys() & states.keys():
+        return result
+
+    locations = {}
+    for key in ("properties", "assessments", "parcels"):
+        points = (live_records(key, states).filter(matches, south__isnull=False, west__isnull=False)
+                  .order_by("address_key", "south", "west").values_list("address_key", "south", "west").distinct())
+        for address, lat, lng in points[:15]:
+            locations.setdefault(address, (lat, lng))
+
+    for key, field in ZONING_LAYERS.items():
+        if key not in states:
+            continue
+        records = []
+        for address, (lat, lng) in locations.items():
+            candidates = area_records(live_records(key, states), (lat, lng, lat, lng)).select_related("city_data")
+            for row in candidates.order_by("pk"):
+                if not covers(row.geometry, lng, lat):
+                    continue
+                records.append({"address": address, "address_key": address, "record_id": row.pk,
+                                field: zoning_label(key, row)})
+        result[key] = {"source_url": city_url(key), "records": records}
+    return result
 
 
 class MunicipalAddressContextView(APIView):
@@ -470,4 +562,4 @@ class MunicipalAddressContextView(APIView):
                     values["permit_address"] = row.address
                 rows.append({"address": row.address, "address_key": civic_key, "neighbourhood": row.neighbourhood, **values})
             result[key] = {"source_url": city_url(dataset_key), "records": rows}
-        return Response(result)
+        return Response({**result, **address_zoning(states, matches)})

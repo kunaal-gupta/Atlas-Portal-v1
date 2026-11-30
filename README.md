@@ -312,26 +312,12 @@ Use the left sidebar for record filters and map styling. Chart counts are
 based on loaded map records. The timeline shows the City's effective coverage
 rather than estimating a historical series from a single snapshot.
 
-### Property Intelligence and City data monitoring
+### City data monitoring
 
-Property Intelligence is a top-level Atlas tab with one layered map, address
-lookup, and development analytics. It reads from local database snapshots.
-Each City dataset has a separate table with its typed City API columns and an
-`atlas_id` primary key. Geometry and location values are stored as JSON in their
-named columns where the City supplies structured values. The importer keeps
-snapshot bookkeeping and indexed map fields in separate internal tables. Map responses are limited
-to the visible Edmonton viewport. The 311 layer shows 90-day counts grouped
-by neighbourhood and category.
-
-**Data explorer** browses the published datasets using server-side filters,
-sorting, and pagination. CSV and Excel XML exports stream the filtered rows
-from those same tables. Django Admin also lists each City dataset as read-only.
-Saved properties and table filters are stored in the current browser.
-
-Map Explorer uses OpenStreetMap for light, dark, and zoning views. To enable
-Satellite, set `VITE_PROPERTY_SATELLITE_TILES` to an XYZ tile URL licensed for
-your deployment and `VITE_PROPERTY_SATELLITE_ATTRIBUTION` to its attribution
-text before building the frontend.
+City Intelligence and Neighbourhood Intelligence read published database snapshots.
+Django Admin lists each City dataset as read-only and provides import controls under
+**Municipal snapshots**. Each dataset has a dedicated table with typed City API
+columns. The importer keeps snapshot bookkeeping and map indexes in separate tables.
 
 | Refresh cadence | City datasets |
 | --- | --- |

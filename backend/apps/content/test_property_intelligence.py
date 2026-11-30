@@ -331,6 +331,42 @@ class PropertyIntelligenceTests(TestCase):
         self.assertContains(self.client.get(admin_url), "Main Street 26")
         self.assertNotContains(self.client.get(admin_url), "Staged record")
 
+    def test_zoning_matches_property_point_and_neighbourhood_intersection(self):
+        self.client.force_authenticate(self.user)
+
+        def square(west, south, east, north):
+            return {"type": "Polygon", "coordinates": [[[west, south], [east, south],
+                     [east, north], [west, north], [west, south]]]}
+
+        boundary = self.seed("boundaries", geometry=square(-113.6, 53.4, -113.4, 53.6),
+                             south=53.4, west=-113.6, north=53.6, east=-113.4)
+        DATASETS["boundaries"].source_table.objects.create(atlas_record=boundary, name="KENILWORTH")
+        self.seed("assessments", address="12 Main Street NW", address_key="12 MAIN STREET NW")
+        zoning = self.seed("zoning", geometry=square(-113.55, 53.45, -113.45, 53.55),
+                           south=53.45, west=-113.55, north=53.55, east=-113.45)
+        DATASETS["zoning"].source_table.objects.create(atlas_record=zoning, zoning="RS", description="Small scale residential")
+        overlay = self.seed("overlays", geometry=square(-113.7, 53.48, -113.49, 53.52),
+                             south=53.48, west=-113.7, north=53.52, east=-113.49)
+        DATASETS["overlays"].source_table.objects.create(atlas_record=overlay, overlay_code="M", bylaw_no="20001")
+        crossing = DATASETS["overlays"].table.objects.create(
+            generation=overlay.generation, source_id="crossing", geometry=square(-113.42, 53.45, -113.38, 53.55),
+            south=53.45, west=-113.42, north=53.55, east=-113.38,
+        )
+        DATASETS["overlays"].source_table.objects.create(atlas_record=crossing, overlay_code="CROSSING")
+        touching = DATASETS["overlays"].table.objects.create(
+            generation=overlay.generation, source_id="touch", geometry=square(-113.4, 53.45, -113.3, 53.55),
+            south=53.45, west=-113.4, north=53.55, east=-113.3,
+        )
+        DATASETS["overlays"].source_table.objects.create(atlas_record=touching, overlay_code="TOUCH")
+        context = self.client.get("/api/property-intelligence/address-context/", {"address": "12 Main St NW"}).json()
+        self.assertEqual(context["zoning"]["records"][0]["record_id"], zoning.pk)
+        self.assertEqual([row["record_id"] for row in context["overlays"]["records"]], [overlay.pk])
+        sections = self.client.get("/api/property-intelligence/neighbourhood/", {"name": "Kenilworth"}).json()["sections"]
+        self.assertEqual([row["id"] for row in sections["zoning"]["records"]], [zoning.pk])
+        self.assertCountEqual([row["id"] for row in sections["overlays"]["records"]], [overlay.pk, crossing.pk])
+        detail = self.client.get("/api/property-intelligence/data/overlays/", {"record": overlay.pk}).json()
+        self.assertEqual(detail["results"][0]["values"]["bylaw_no"], "20001")
+
     def test_neighbourhood_permits_page_past_preview_and_show_full_record(self):
         self.client.force_authenticate(self.user)
         endpoint = "/api/property-intelligence/neighbourhood/"

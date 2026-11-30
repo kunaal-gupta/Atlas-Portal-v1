@@ -53,6 +53,24 @@ function LocalActivity({ name, openRecord }: { name: string; openRecord: (kind: 
       {section.count > section.records.length && <p className="mt-2 text-xs text-slate-500">Showing {section.records.length} records</p>}
     </section>;
   });
+  const zoningGroups = (['zoning', 'overlays'] as const).map(key => {
+    const section = result.sections[key];
+    if (!section) return null;
+    const title = key === 'zoning' ? 'Zoning bylaws' : 'Zoning overlays';
+    return <section key={key} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+      <h4 className="flex justify-between gap-2 text-sm font-semibold">
+        <span>{title}</span>{section.available && <span>{section.count.toLocaleString('en-CA')}</span>}
+      </h4>
+      {!section.available ? <p className="mt-2 text-xs text-slate-500">City records are unavailable.</p>
+        : !section.count ? <p className="mt-2 text-xs text-slate-500">No matching records.</p>
+        : <ul className="mt-2 max-h-56 divide-y divide-slate-100 overflow-y-auto overscroll-contain text-xs dark:divide-slate-700">
+          {section.records.map(record => <li className="py-1.5" key={record.id}>
+            <button type="button" onClick={() => openRecord(key, record.id)}
+              className="break-words text-left font-semibold text-indigo-700 underline underline-offset-2 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-100">{record.label}</button>
+          </li>)}
+        </ul>}
+    </section>;
+  });
   const requests = result.requests;
   const assessment = result.assessments;
   return <div className="mt-3 space-y-3">
@@ -67,6 +85,7 @@ function LocalActivity({ name, openRecord }: { name: string; openRecord: (kind: 
     </section>
     <AssessmentHistory scope="neighbourhood" value={name} />
     {groups}
+    {zoningGroups}
     <section className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
       <h4 className="flex justify-between gap-2 text-sm font-semibold">
         <span>311 requests</span>{requests.available && <span>{requests.count.toLocaleString('en-CA')}</span>}

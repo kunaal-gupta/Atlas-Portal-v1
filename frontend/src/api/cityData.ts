@@ -18,7 +18,7 @@ export function getCityData(source: CitySource, operation: 'summary' | 'lookup' 
 }
 
 export const getAddressContext = (address: string, signal?: AbortSignal) =>
-  getJson<Record<'parcels' | 'property' | 'suites', CityResult | null>>(
+  getJson<Record<'parcels' | 'property' | 'suites' | 'zoning' | 'overlays', CityResult | null>>(
     `/api/property-intelligence/address-context/?${new URLSearchParams({ address })}`, signal,
   );
 
