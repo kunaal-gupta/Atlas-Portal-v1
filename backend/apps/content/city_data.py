@@ -147,14 +147,14 @@ def parse_map_bounds(raw):
 
 
 def map_filters(params):
-    category = params.get("class", "residential")
-    if category not in ("residential", "non-residential", "all"):
+    category = params.get("class", "residential").strip()
+    if not category or len(category) > 80 or not category.isprintable():
         raise ValueError("Invalid assessment class")
     filters = {"class": category}
-    for name in ("neighbourhood", "ward"):
+    for name in ("neighbourhood", "ward", "tax_class"):
         value = params.get(name, "").strip().upper()
         if len(value) > 80 or (value and not value.isprintable()):
-            raise ValueError("Invalid neighbourhood or ward")
+            raise ValueError("Invalid assessment filter")
         if value:
             filters[name] = value
     for name in ("min_value", "max_value"):

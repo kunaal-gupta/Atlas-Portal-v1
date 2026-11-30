@@ -1,0 +1,11 @@
+{% load i18n %}
+<details data-filter-title="{{ title }}" open>
+  <summary>{{ title }}</summary>
+  <div style="padding: 0 15px 12px">
+    <select aria-label="{{ title }}" style="width: 100%" onchange="window.location.assign(this.value)">
+      {% for choice in choices %}
+        <option value="{{ choice.query_string }}"{% if choice.selected %} selected{% endif %}>{{ choice.display }}</option>
+      {% endfor %}
+    </select>
+  </div>
+</details>

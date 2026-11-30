@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import L from 'leaflet';
 import Supercluster from 'supercluster';
 import {
-  getAssessmentMap, getNeighbourhoods, neighbourhoodKey, neighbourhoodName,
+  getAssessmentFilterOptions, getAssessmentMap, getNeighbourhoods, neighbourhoodKey, neighbourhoodName,
   type AssessmentMapResult, type AssessmentPoint, type CityNeighbourhood,
 } from '../api/cityData';
 import { emptyFilters, readCityIntelligenceRoute, updateCityIntelligenceRoute, viewNames, type AssessmentView, type CityIntelligenceRoute } from '../lib/cityIntelligenceRoute';
@@ -44,10 +44,22 @@ const defaults = {
 };
 const detailLabels = {
   value: 'Assessed value', neighbourhood: 'Neighbourhood', ward: 'Civic ward',
-  assessment_class: 'Assessment class', garage: 'Garage', suite: 'Suite',
+  assessment_class: 'Assessment class', tax_class: 'Tax class', garage: 'Garage', suite: 'Suite',
 } as const;
 const inputClass = 'min-h-8 w-full rounded-md border border-slate-200 bg-transparent px-2 text-sm dark:border-slate-700';
 const toggleClass = 'flex items-center gap-2 text-sm';
+const assessmentClasses = new Map([['residential', 'Residential'], ['non-residential', 'Non-residential']]);
+
+function classOptions(values: string[], current: string, defaults = new Map<string, string>()) {
+  const options = new Map(defaults);
+  for (const value of values) {
+    const key = value.toLocaleLowerCase('en-CA');
+    if (!options.has(key) && (!defaults.size || (key !== 'all' && key !== 'non residential'))) options.set(key, value);
+  }
+  if (current && (!defaults.size || current !== 'all') && !options.has(current)) options.set(current, current);
+  return [...options];
+}
+
 const panelClass = 'border-t border-slate-200 py-3 dark:border-slate-700';
 const summaryClass = 'font-semibold text-sm';
 
@@ -305,6 +317,15 @@ export default function AssessmentMap({ preview, searchPin, onSelect, renderProp
   const restoredNeighbourhood = useRef(false);
   const pinnedProperty = searchPin ?? (selection?.kind === 'property' ? selection.point : null);
   const [filters, setFilters] = useState(initialRoute.filters);
+  const [filterOptions, setFilterOptions] = useState({ assessment_classes: [] as string[], tax_classes: [] as string[] });
+
+  useEffect(() => {
+    const request = new AbortController();
+    getAssessmentFilterOptions(request.signal)
+      .then(options => { if (!request.signal.aborted) setFilterOptions(options); })
+      .catch(() => {});
+    return () => request.abort();
+  }, []);
   const [query, setQuery] = useState<{ bounds: string | null; filters: typeof emptyFilters }>({ bounds: null, filters: initialRoute.filters });
   const [neighbourhood, setNeighbourhood] = useState<CityNeighbourhood | null>(null);
   const [options, setOptions] = useState({ ...defaults, aggregation: initialRoute.aggregation });
@@ -498,7 +519,14 @@ export default function AssessmentMap({ preview, searchPin, onSelect, renderProp
             <form className="mt-2 space-y-2 text-xs" onSubmit={event => { event.preventDefault(); load(); }}>
               <label className="block">Geo column<input readOnly value="Point Location" className={inputClass} /></label>
               <label className="block">Assessment class<select value={filters.class} onChange={event => setFilters(current => ({ ...current, class: event.target.value }))} className={inputClass}>
-                <option value="residential">Residential</option><option value="non-residential">Non-residential</option><option value="all">All classes</option>
+                <option value="all">All assessment classes</option>
+                {classOptions(filterOptions.assessment_classes, filters.class, assessmentClasses).map(([value, label]) =>
+                  <option key={value} value={value}>{label}</option>)}
+              </select></label>
+              <label className="block">Tax class<select value={filters.tax_class} onChange={event => setFilters(current => ({ ...current, tax_class: event.target.value }))} className={inputClass}>
+                <option value="">All tax classes</option>
+                {classOptions(filterOptions.tax_classes, filters.tax_class).map(([value, label]) =>
+                  <option key={value} value={value}>{label}</option>)}
               </select></label>
               <label className="block">Neighbourhood
                 <select value={neighbourhood ? neighbourhoodKey(neighbourhood) : ''} className={inputClass}

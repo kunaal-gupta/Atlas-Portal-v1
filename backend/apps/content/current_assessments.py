@@ -21,7 +21,7 @@ def assessment_fields(row):
     return {
         "address": row.address, "address_key": row.address_key, "account_number": data.account_number,
         "suite": data.suite, "value": data.assessed_value, "neighbourhood": row.neighbourhood,
-        "ward": data.ward, "garage": data.garage, "assessment_class": data.mill_class_1,
+        "ward": data.ward, "garage": data.garage, "assessment_class": data.mill_class_1, "tax_class": data.tax_class,
     }
 
 
@@ -40,15 +40,29 @@ def assessment_summary(records, generation):
     return result
 
 
+def assessment_filter_options(records, generation):
+    key = f"atlas:assessment-filter-options:{generation}"
+    result = cache.get(key)
+    if result is None:
+        result = {}
+        for label, field in (("tax_classes", "city_data__tax_class"), ("assessment_classes", "city_data__mill_class_1")):
+            result[label] = list(records.exclude(**{field + "__isnull": True}).exclude(**{field: ""})
+                                 .order_by(field).values_list(field, flat=True).distinct())
+        cache.set(key, result, 3600)
+    return result
+
+
 def assessment_points(records, bounds, filters):
     records = area_records(records, bounds).filter(city_data__assessed_value__isnull=False)
-    category = filters["class"]
+    category = filters["class"].casefold()
     if category == "residential":
         records = records.filter(city_data__mill_class_1__iexact="Residential")
     elif category == "non-residential":
         records = records.filter(Q(city_data__mill_class_1__iexact="Non-residential") |
                                  Q(city_data__mill_class_1__iexact="Non residential"))
-    for name, field in (("ward", "city_data__ward"), ("neighbourhood", "neighbourhood")):
+    elif category != "all":
+        records = records.filter(city_data__mill_class_1__iregex=f"^{re.escape(filters['class'])}$")
+    for name, field in (("ward", "city_data__ward"), ("neighbourhood", "neighbourhood"), ("tax_class", "city_data__tax_class")):
         if name in filters:
             records = records.filter(**{f"{field}__iregex": f"^{re.escape(filters[name])}$"})
     for name, operator in (("min_value", "gte"), ("max_value", "lte")):
@@ -75,7 +89,7 @@ class CurrentAssessmentView(APIView):
                 filters = map_filters(request.query_params)
             except (ValueError, OverflowError):
                 return Response({"detail": "Check the map area, assessment class, and assessed value filters."}, status=400)
-        elif operation != "summary":
+        elif operation not in ("summary", "filters"):
             return Response({"detail": "Unknown assessment request."}, status=404)
 
         states = snapshots()
@@ -93,6 +107,8 @@ class CurrentAssessmentView(APIView):
             ]}
         elif operation == "map":
             result = {**assessment_points(records, bounds, filters), "coverage": coverage}
+        elif operation == "filters":
+            result = assessment_filter_options(records, state.generation)
         else:
             result = assessment_summary(records, state.generation)
         return Response({**result, "year": year, "source_url": city_url(DATASET)})

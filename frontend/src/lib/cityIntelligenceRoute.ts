@@ -1,7 +1,7 @@
 export const cityIntelligencePath = '/the-numbers/market/city-intelligence/';
 export const viewNames = ['Map', 'Bar chart', 'Column chart', 'Pie chart', 'Timeline chart', 'Histogram', 'Combo chart', 'Scatter chart', 'Table'] as const;
 export type AssessmentView = (typeof viewNames)[number];
-export const emptyFilters = { class: 'all', ward: '', min_value: '', max_value: '' };
+export const emptyFilters = { class: 'all', tax_class: '', ward: '', min_value: '', max_value: '' };
 
 const viewSlug = (view: AssessmentView) => view.toLowerCase().replaceAll(' ', '-');
 const aggregations = ['none', 'clusters', 'heat', 'region'];
@@ -21,7 +21,7 @@ function decode(segment = '') {
 export function readCityIntelligenceRoute(location: Pick<Location, 'pathname' | 'search'>): CityIntelligenceRoute {
   const [slug, neighbourhood, address] = location.pathname.slice(cityIntelligencePath.length).split('/');
   const params = new URLSearchParams(location.search);
-  const assessmentClass = params.get('class');
+  const assessmentClass = (params.get('class') ?? '').trim().slice(0, 80);
   const value = (name: string) => {
     const raw = params.get(name) ?? '';
     return /^\d{1,12}$/.test(raw) ? raw : '';
@@ -35,7 +35,8 @@ export function readCityIntelligenceRoute(location: Pick<Location, 'pathname' | 
     neighbourhood: neighbourhood === 'all' ? '' : decode(neighbourhood).slice(0, 200),
     address: decode(address).slice(0, 90),
     filters: {
-      class: assessmentClass === 'residential' || assessmentClass === 'non-residential' ? assessmentClass : 'all',
+      class: assessmentClass || 'all',
+      tax_class: (params.get('tax_class') ?? '').trim().slice(0, 80),
       ward: (params.get('ward') ?? '').slice(0, 80),
       min_value: validRange ? min : '',
       max_value: validRange ? max : '',

@@ -487,6 +487,22 @@ class PropertyIntelligenceTests(TestCase):
         self.assertFalse(self.client.get(url, {**params, "center": "53.55,-113.5"}).json()["features"])
         self.assertEqual(self.client.get(url, {**params, "end": "2024-01-01"}).status_code, 400)
 
+    def test_admin_property_assessments_filter_by_tax_and_assessment_class(self):
+        self.client.force_login(self.admin)
+        dataset = DATASETS["assessments"]
+        first = self.seed("assessments")
+        dataset.source_table.objects.create(atlas_record=first, account_number="match-account", tax_class="NR", mill_class_1="Commercial")
+        for index, (tax_class, assessment_class) in enumerate((("R", "Commercial"), ("NR", "Farmland"))):
+            row = dataset.table.objects.create(generation=first.generation, source_id=f"other-{index}")
+            dataset.source_table.objects.create(atlas_record=row, account_number=f"other-account-{index}",
+                                               tax_class=tax_class, mill_class_1=assessment_class)
+        url = reverse("admin:content_cityassessmentdata_changelist")
+        response = self.client.get(url, {"tax_class": "NR", "mill_class_1": "Commercial"})
+        self.assertContains(response, '<select aria-label="Tax class"')
+        self.assertContains(response, '<select aria-label="Assessment class"')
+        self.assertContains(response, "match-account")
+        self.assertNotContains(response, "other-account")
+
     def test_admin_monitor_lists_datasets_and_can_queue_refresh(self):
         self.client.force_login(self.admin)
         url = reverse("admin:content_municipalsnapshot_changelist")

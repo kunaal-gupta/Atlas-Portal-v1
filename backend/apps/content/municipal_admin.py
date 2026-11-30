@@ -250,5 +250,41 @@ class MunicipalDatasetAdmin(admin.ModelAdmin):
         return False
 
 
-for dataset in DATASETS.values():
-    admin.site.register(dataset.source_table, MunicipalDatasetAdmin)
+class AssessmentClassFilter(admin.SimpleListFilter):
+    template = "admin/content/assessment_class_filter.html"
+    title = "Assessment class"
+    parameter_name = "mill_class_1"
+
+    def lookups(self, request, model_admin):
+        values = (model_admin.get_queryset(request).order_by(self.parameter_name)
+                  .exclude(**{self.parameter_name + "__isnull": True}).exclude(**{self.parameter_name: ""})
+                  .values_list(self.parameter_name, flat=True).distinct())
+        return [(value, value) for value in values]
+
+    def queryset(self, request, queryset):
+        return queryset.filter(**{self.parameter_name: self.value()}) if self.value() else queryset
+
+
+class TaxClassFilter(AssessmentClassFilter):
+    title = "Tax class"
+    parameter_name = "tax_class"
+
+
+class MunicipalAssessmentAdmin(MunicipalDatasetAdmin):
+    list_filter = (TaxClassFilter, AssessmentClassFilter)
+
+    @admin.display(description="Tax class", ordering="tax_class")
+    def assessment_tax_class(self, obj):
+        return obj.tax_class
+
+    @admin.display(description="Assessment class", ordering="mill_class_1")
+    def assessment_mill_class(self, obj):
+        return obj.mill_class_1
+
+    def get_list_display(self, request):
+        columns = [column for column in super().get_list_display(request) if column not in ("tax_class", "mill_class_1")]
+        return (*columns, "assessment_tax_class", "assessment_mill_class")
+
+
+for key, dataset in DATASETS.items():
+    admin.site.register(dataset.source_table, MunicipalAssessmentAdmin if key == "assessments" else MunicipalDatasetAdmin)
