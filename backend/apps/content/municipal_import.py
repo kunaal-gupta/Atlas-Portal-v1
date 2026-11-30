@@ -18,6 +18,7 @@ from django.utils import timezone
 from .city_data import CityDataError, fetch_json, rows as city_rows
 from .models import MunicipalImportRun, MunicipalSnapshot
 from .municipal_sources import DATASETS
+from .municipal_source_fields import source_fields, source_values
 
 PAGE_SIZE = 1000
 BULK_TIMEOUT = 30
@@ -123,6 +124,7 @@ def record_for(table, generation, raw, geometry_columns, named_columns):
         south=south, west=west, north=north, east=east, address=address,
         address_key=normalized_address[:450], neighbourhood=neighbourhood, label=label,
         status=status, category=category, record_date=record_date, amount=amount,
+        **source_values(raw, source_fields(table)),
     )
 
 
