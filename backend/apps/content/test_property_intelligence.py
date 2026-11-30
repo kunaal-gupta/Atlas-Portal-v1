@@ -256,6 +256,37 @@ class PropertyIntelligenceTests(TestCase):
         neighbourhood_years = self.client.get(url, {"neighbourhood": "Windermere"}).json()["years"]
         self.assertEqual(neighbourhood_years[-1], {"assessment_year": 2025, "assessed_value": 400000.0, "count": 2})
 
+    def test_property_history_falls_back_to_saved_checkpoint_for_exact_account(self):
+        self.client.force_authenticate(self.user)
+        dataset = DATASETS["assessment-history"]
+        staged = uuid4()
+        MunicipalSnapshot.objects.filter(dataset="assessment-history").update(
+            checkpoint={"generation": str(staged), "rows": 2},
+        )
+        for index, (generation, account, year) in enumerate([
+            (staged, "1001007", 2018), (staged, "1001007", 2019),
+            (uuid4(), "1001007", 2020), (staged, "1001098", 2012),
+        ]):
+            row = dataset.table.objects.create(generation=generation, source_id=f"history-{index}")
+            dataset.source_table.objects.create(atlas_record=row, account_number=account, assessment_year=year,
+                                               assessed_value=7000, neighbourhood_name="RIVERVIEW AREA")
+
+        url = "/api/city-data/assessment-history/"
+        result = self.client.get(url, {"account": "1001007"}).json()
+        self.assertTrue(result["available"])
+        self.assertTrue(result["staged"])
+        self.assertEqual([row["assessment_year"] for row in result["years"]], [2018, 2019])
+        self.assertFalse(self.client.get(url, {"account": "100100"}).json()["available"])
+        self.assertFalse(self.client.get(url, {"neighbourhood": "Riverview Area"}).json()["available"])
+
+        published = self.seed("assessment-history")
+        dataset.source_table.objects.create(atlas_record=published, account_number="1001007", assessment_year=2017,
+                                           assessed_value=6800)
+        result = self.client.get(url, {"account": "1001007"}).json()
+        self.assertFalse(result["staged"])
+        self.assertEqual([row["assessment_year"] for row in result["years"]], [2017])
+        self.assertTrue(self.client.get(url, {"account": "1001098"}).json()["staged"])
+
     def test_address_context_matches_basement_permits_to_the_civic_address(self):
         suite = self.seed("suites", address="BSMT, 6040 - 106 STREET NW", address_key="BSMT 6040 106 STREET NW")
         dataset = DATASETS["suites"]
@@ -347,7 +378,7 @@ class PropertyIntelligenceTests(TestCase):
         DATASETS["zoning"].source_table.objects.create(atlas_record=zoning, zoning="RS", description="Small scale residential")
         overlay = self.seed("overlays", geometry=square(-113.7, 53.48, -113.49, 53.52),
                              south=53.48, west=-113.7, north=53.52, east=-113.49)
-        DATASETS["overlays"].source_table.objects.create(atlas_record=overlay, overlay_code="M", bylaw_no="20001")
+        DATASETS["overlays"].source_table.objects.create(atlas_record=overlay, overlay_code="M", overlay_descr="Main streets", bylaw_no="20001")
         crossing = DATASETS["overlays"].table.objects.create(
             generation=overlay.generation, source_id="crossing", geometry=square(-113.42, 53.45, -113.38, 53.55),
             south=53.45, west=-113.42, north=53.55, east=-113.38,
@@ -361,6 +392,8 @@ class PropertyIntelligenceTests(TestCase):
         context = self.client.get("/api/property-intelligence/address-context/", {"address": "12 Main St NW"}).json()
         self.assertEqual(context["zoning"]["records"][0]["record_id"], zoning.pk)
         self.assertEqual([row["record_id"] for row in context["overlays"]["records"]], [overlay.pk])
+        self.assertEqual(context["overlays"]["records"][0]["overlay_code"], "M")
+        self.assertEqual(context["overlays"]["records"][0]["overlay_name"], "Main streets")
         sections = self.client.get("/api/property-intelligence/neighbourhood/", {"name": "Kenilworth"}).json()["sections"]
         self.assertEqual([row["id"] for row in sections["zoning"]["records"]], [zoning.pk])
         self.assertCountEqual([row["id"] for row in sections["overlays"]["records"]], [overlay.pk, crossing.pk])

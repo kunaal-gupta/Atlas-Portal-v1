@@ -357,6 +357,11 @@ def zoning_label(key, row):
     return " · ".join(dict.fromkeys(value for value in values if value)) or row.label or DATASETS[key].label
 
 
+def overlay_labels(row):
+    data = getattr(row, "city_data", None)
+    return {"overlay_code": data.overlay_code, "overlay_name": data.overlay_descr} if data else {}
+
+
 def polygon_shape(geometry):
     if not geometry or geometry.get("type") not in ("Polygon", "MultiPolygon"):
         return None
@@ -379,7 +384,7 @@ def neighbourhood_zoning(states, name):
     if boundary is None:
         return sections
     generations = ":".join(str(states[key].generation) for key in ZONING_LAYERS if key in states)
-    cache_key = f"atlas:neighbourhood-zoning:{boundary.pk}:{generations}"
+    cache_key = f"atlas:neighbourhood-zoning:v2:{boundary.pk}:{generations}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
@@ -397,7 +402,9 @@ def neighbourhood_zoning(states, name):
             candidate = polygon_shape(row.geometry)
             if candidate is not None and prepared.intersects(candidate) and polygon.relate_pattern(candidate, "2********"):
                 label = zoning_label(key, row)
-                records.setdefault(label, {**record_summary(row), "label": label})
+                records.setdefault(label, {
+                    **record_summary(row), "label": label, **(overlay_labels(row) if key == "overlays" else {}),
+                })
         sections[key] = {"available": True, "count": len(records), "records": sorted(records.values(), key=lambda row: row["label"])}
     cache.set(cache_key, sections, 3600)
     return sections
@@ -514,8 +521,10 @@ def address_zoning(states, matches):
             for row in candidates.order_by("pk"):
                 if not covers(row.geometry, lng, lat):
                     continue
-                records.append({"address": address, "address_key": address, "record_id": row.pk,
-                                field: zoning_label(key, row)})
+                records.append({
+                    "address": address, "address_key": address, "record_id": row.pk,
+                    field: zoning_label(key, row), **(overlay_labels(row) if key == "overlays" else {}),
+                })
         result[key] = {"source_url": city_url(key), "records": records}
     return result
 
