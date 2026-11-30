@@ -1,5 +1,5 @@
 import { Bookmark, Building2, ChartColumn, Database, FileDown, HardHat, Map as MapIcon, MapPin, RefreshCw, Search, Table2, X } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getMunicipalDetails, getMunicipalLayers, getPermitAnalytics, lookupMunicipal,
   type LookupChoice, type MunicipalLayer, type MunicipalRecord, type PermitAnalytics, type PropertyDetails, type RecordGroup,
@@ -293,6 +293,7 @@ export default function PropertyIntelligencePage() {
   };
   const [tab, setTab] = useState<Tab>(readTab);
   const [layers, setLayers] = useState<MunicipalLayer[]>();
+  const mapLayers = useMemo(() => layers?.filter(layer => layer.map_enabled !== false) ?? [], [layers]);
   const [error, setError] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [focus, setFocus] = useState<{ center: [number, number]; zoom: number } | null>(null);
@@ -356,7 +357,7 @@ export default function PropertyIntelligencePage() {
   const panel = selection && <PropertyPanel key={`${selection.key}:${selection.id}`} selection={selection} close={() => setSelection(null)} saved={saved} toggleSaved={toggleSaved}
     explore={name => { setNeighbourhood(name); navigate('analytics'); }} />;
   const map = (dataset?: string, compactMap = false) => layers ? <Suspense fallback={<div className="pi-skeleton h-96" role="status" aria-label="Loading map" />}>
-    <CityMap layers={layers} focus={focus} onSelect={pick} activeDataset={dataset} compactMap={compactMap} onReset={() => { setFocus(null); setSelection(null); }} />
+    <CityMap layers={mapLayers} focus={focus} onSelect={pick} activeDataset={dataset} compactMap={compactMap} onReset={() => { setFocus(null); setSelection(null); }} />
   </Suspense> : <div className="pi-skeleton h-96" role="status" aria-label="Loading map layers" />;
 
   return <div className="pi-page">
@@ -385,7 +386,10 @@ export default function PropertyIntelligencePage() {
     {error ? <p role="alert" className="pi-empty">Property data could not be loaded. <button type="button" className="pi-text-button" onClick={() => setRetry(value => value + 1)}>Try again</button></p>
       : tab === 'analytics' ? <Analytics neighbourhood={neighbourhood} clear={() => setNeighbourhood('')} />
       : tab === 'data' ? layers ? <div className={`pi-split ${split ? 'pi-split-active' : ''}`}>
-        <DataExplorer layers={layers} selected={activeDataset} select={setActiveDataset} onMap={fromTable} selectedRecord={selection?.key === activeDataset ? selection.id : undefined} split={split} toggleSplit={() => setSplit(value => !value)} />
+        <DataExplorer layers={layers} selected={activeDataset} select={key => {
+          setActiveDataset(key);
+          if (layers.find(layer => layer.key === key)?.map_enabled === false) setSplit(false);
+        }} onMap={fromTable} selectedRecord={selection?.key === activeDataset ? selection.id : undefined} split={split} toggleSplit={() => setSplit(value => !value)} />
         {split && <div className="space-y-3 min-w-0">{map(activeDataset, true)}{panel}</div>}
       </div> : <div className="pi-skeleton h-72" role="status" aria-label="Loading datasets" />
       : <>

@@ -1,6 +1,7 @@
 import { Building2, Search } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { citySourceLabels, getAddressContext, getCityData, type CityResult, type CityRow } from '../../api/cityData';
+import AssessmentHistory from '../../components/AssessmentHistory';
 import PageHeader from '../../components/shared/PageHeader';
 
 const AssessmentMap = lazy(() => import('../../components/AssessmentMap'));
@@ -88,6 +89,8 @@ export default function CityIntelligencePage() {
                         <dl className="mt-1 space-y-1">{Object.entries(fields).map(([key, label]) => row[key] != null && row[key] !== '' && (
                           <div key={key} className="flex justify-between gap-2"><dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt><dd className="break-words text-right font-medium">{key === 'value' ? formatted(row[key], true) : row[key]}</dd></div>
                         ))}</dl>
+                        {source === 'assessment' && typeof row.account_number === 'string' && row.account_number &&
+                          <AssessmentHistory scope="account" value={row.account_number} />}
                       </li>)}
                     </ul> : <p className="text-sm text-slate-500">No matching city records.</p>}
                     <SourceLink result={result} />

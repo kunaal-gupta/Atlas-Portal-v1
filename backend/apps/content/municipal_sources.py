@@ -14,6 +14,7 @@ class Dataset:
     colour: str
     table: type[models.MunicipalRecord]
     source_table: type[Model]
+    map_enabled: bool = True
 
 
 DATASETS = {
@@ -29,4 +30,8 @@ DATASETS = {
     "properties": Dataset("dkk9-cj3x", "Property information", "Property information", "monthly", "#577691", models.CityProperty, models.CityPropertyData),
     "renewal": Dataset("dtuf-twc2", "Neighbourhood & alley renewal", "Infrastructure", "weekly", "#0a8da5", models.CityRenewal, models.CityRenewalData),
     "requests": Dataset("q7ua-agfg", "311 requests", "Infrastructure", "weekly", "#bf514e", models.CityRequest, models.CityRequestData),
+    "assessment-history": Dataset(
+        "qi6a-xuwt", "Historical property assessments", "Property information", "annually", "#106677",
+        models.CityHistoricalAssessment, models.CityHistoricalAssessmentData, map_enabled=False,
+    ),
 }

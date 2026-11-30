@@ -90,12 +90,12 @@ def geometry_for(row, columns):
     return point(first(row, ("latitude", "lat", "location_latitude")), first(row, ("longitude", "lon", "lng", "location_longitude")))
 
 
-def record_for(table, generation, raw, geometry_columns, named_columns):
+def record_for(table, generation, raw, geometry_columns, named_columns, *, map_enabled=True):
     row = {**{name: raw[field] for name, field in named_columns.items() if field in raw}, **raw}
     source_id = row.get(":id")
     if not isinstance(source_id, str) or not source_id or len(source_id) > 150:
         raise CityDataError("missing or invalid Socrata system row ID")
-    geometry = geometry_for(row, geometry_columns)
+    geometry = geometry_for(row, geometry_columns) if map_enabled else None
     points = list(coordinates(geometry["coordinates"])) if geometry else []
     if points:
         latitudes, longitudes = zip(*points)
@@ -188,6 +188,9 @@ def fetch_page(identifier, offset, page_size):
 
 
 def next_refresh(now, cadence):
+    if cadence == "annually":
+        year = now.year + 1
+        return now.replace(year=year, day=min(now.day, monthrange(year, now.month)[1]))
     if cadence == "monthly":
         year, month = (now.year + 1, 1) if now.month == 12 else (now.year, now.month + 1)
         return now.replace(year=year, month=month, day=min(now.day, monthrange(year, month)[1]))
@@ -305,7 +308,8 @@ def import_dataset(key, force=False, progress=None):
             source_rows, page_size = fetch_page(dataset.identifier, copied, page_size)
             if not source_rows or copied + len(source_rows) > expected:
                 raise CityDataError("upstream record count changed during import")
-            batch = [record_for(dataset.table, generation, item, columns, named_columns) for item in source_rows]
+            batch = [record_for(dataset.table, generation, item, columns, named_columns, map_enabled=dataset.map_enabled)
+                     for item in source_rows]
             typed_rows = [source_values(raw, fields) for raw in source_rows]
             updated = {
                 **checkpoint, "rows": copied + len(batch), "page_size": page_size,

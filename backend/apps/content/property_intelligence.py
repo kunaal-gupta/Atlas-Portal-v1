@@ -109,7 +109,7 @@ class PropertyIntelligenceView(APIView):
         return Response({
             "layers": [{
                 "key": key, "label": item.label, "group": item.group, "colour": item.colour,
-                "cadence": item.schedule, "source_url": city_url(key),
+                "cadence": item.schedule, "source_url": city_url(key), "map_enabled": item.map_enabled,
                 "imported_at": states[key].imported_at if key in states else None,
                 "rows": states[key].rows if key in states else None,
                 "geo_rows": states[key].geo_rows if key in states else None,
@@ -122,7 +122,7 @@ class PropertyLayerView(APIView):
     permission_classes = [HasPortalAccess]
 
     def get(self, request, key):
-        if key not in DATASETS:
+        if key not in DATASETS or not DATASETS[key].map_enabled:
             return Response({"detail": "Unknown map layer."}, status=404)
         try:
             bounds = parse_map_bounds(request.query_params.get("bounds"))

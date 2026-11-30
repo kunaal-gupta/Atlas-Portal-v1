@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from .assessment_history import AssessmentHistoryView
 from .city_data import EdmontonDataView
 from .neighbourhood_data import EdmontonNeighbourhoodsView
 from .municipal_explorer import MunicipalExplorerView
@@ -28,6 +29,7 @@ urlpatterns = [
     path("property-intelligence/address-context/", MunicipalAddressContextView.as_view()),
     path("property-intelligence/neighbourhood/", MunicipalNeighbourhoodView.as_view()),
     path("property-intelligence/analytics/", MunicipalAnalyticsView.as_view()),
+    path("city-data/assessment-history/", AssessmentHistoryView.as_view()),
     path("city-data/neighbourhoods/", EdmontonNeighbourhoodsView.as_view(), name="edmonton-neighbourhoods"),
     path("city-data/<str:source>/<str:operation>/", EdmontonDataView.as_view(), name="edmonton-data"),
     path("market-news/edmonton/", EdmontonNewsView.as_view(), name="edmonton-news"),

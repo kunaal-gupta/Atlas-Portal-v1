@@ -29,6 +29,7 @@ SOURCES = {
     "development": ("EDMONTON_DEVELOPMENT_DATASET", "Development permits", 86400),
 }
 FIELDS = {
+    "account_number": ("account_number",),
     "point": ("point_location", "location", "geocoded_column", "geo_point"),
     "neighbourhood": ("neighbourhood", "neighbourhood_name"),
     "value": ("assessed_value", "total_assessed_value"),
@@ -221,7 +222,7 @@ def assessment_map(dataset, fields, bounds, filters):
     south, west, north, east = bounds
     where += f" AND within_box({fields['point']}, {north}, {west}, {south}, {east})"
     records = rows(dataset, **{
-        "$select": select_fields(fields, ("point", "value", "neighbourhood", "ward", "number", "street", "suite", "assessment_class", "garage")),
+        "$select": select_fields(fields, ("point", "account_number", "value", "neighbourhood", "ward", "number", "street", "suite", "assessment_class", "garage")),
         "$where": where,
         "$limit": MAP_LIMIT + 1,
     })
@@ -241,7 +242,7 @@ def assessment_map(dataset, fields, bounds, filters):
         if south <= lat <= north and west <= lng <= east:
             points.append({
                 "lat": lat, "lng": lng,
-                **{key: record.get(key) for key in ("value", "neighbourhood", "ward", "assessment_class", "garage", "suite")},
+                **{key: record.get(key) for key in ("value", "neighbourhood", "ward", "assessment_class", "garage", "suite", "account_number")},
                 "address": " ".join(str(record[key]) for key in ("number", "street") if record.get(key)),
             })
     return {"points": points, "limit": MAP_LIMIT, "limited": len(records) > MAP_LIMIT, "year": year,
@@ -289,7 +290,7 @@ def property_lookup(dataset, fields, address):
         require(fields, "address")
         where = f"upper({fields['address']}) LIKE {quoted(address + '%')}"
     select = select_fields(fields, (
-        "number", "street", "address", "suite", "neighbourhood", "value", "year",
+        "number", "street", "address", "suite", "neighbourhood", "value", "year", "account_number",
         "assessment_class", "lot_area", "building_type", "built_year",
         "issued", "permit_number", "description",
     ))

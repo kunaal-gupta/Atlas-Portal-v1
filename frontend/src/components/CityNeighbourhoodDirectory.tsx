@@ -5,6 +5,7 @@ import { getNeighbourhoods, neighbourhoodKey, neighbourhoodName, type CityNeighb
 import { getNeighbourhoodResearch, type NeighbourhoodResearch } from '../api/propertyIntelligence';
 import { boundaryDefaults, neighbourhoodLayers, type NeighbourhoodActivitySelection, type NeighbourhoodLayer } from './neighbourhoodMapOptions';
 
+import AssessmentHistory from './AssessmentHistory';
 import MapDataPreview from './shared/MapDataPreview';
 
 const BoundaryMap = lazy(() => import('./NeighbourhoodBoundaryMap'));
@@ -55,6 +56,7 @@ function LocalActivity({ name }: { name: string }) {
         <div><dt className="text-xs">Assessment records</dt><dd className="font-semibold tabular-nums">{assessment.count.toLocaleString('en-CA')}</dd></div>
       </dl> : <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Residential assessment data is unavailable.</p>}
     </section>
+    <AssessmentHistory scope="neighbourhood" value={name} />
     {groups}
     <section className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
       <h4 className="flex justify-between gap-2 text-sm font-semibold">

@@ -10,6 +10,7 @@ import {
   type AssessmentMapResult, type AssessmentPoint, type CityNeighbourhood,
 } from '../api/cityData';
 import AssessmentCharts, { money, viewNames, type AssessmentView } from './AssessmentCharts';
+import AssessmentHistory from './AssessmentHistory';
 import MapDataPreview from './shared/MapDataPreview';
 import 'leaflet/dist/leaflet.css';
 
@@ -209,6 +210,7 @@ function AssessmentSelectionPreview({ selection, clear }: { selection: Assessmen
         </div>;
       })}
     </dl>}
+    {point?.account_number && <AssessmentHistory scope="account" value={point.account_number} />}
   </section>;
 }
 
