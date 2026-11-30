@@ -2,7 +2,7 @@ import {
   ChartBar, ChartColumn, ChartLine, ChartNoAxesColumn, ChartNoAxesCombined, ChartPie, ChartScatter,
   Map as MapIcon, Table2, type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import L from 'leaflet';
 import Supercluster from 'supercluster';
 import {
@@ -91,7 +91,7 @@ function markerStyle(point: AssessmentPoint, options: typeof defaults, maximum: 
 
 type AssessmentSelection = { kind: 'property'; point: AssessmentPoint } | { kind: 'region'; name: string; count: number };
 
-function drawPoints(map: L.Map, result: AssessmentMapResult, options: typeof defaults, select: (selection: AssessmentSelection) => void) {
+function drawPoints(map: L.Map, result: AssessmentMapResult, options: typeof defaults, select: (selection: AssessmentSelection) => void, hover: (point: AssessmentPoint | null) => void) {
   const layer = L.layerGroup().addTo(map);
   const maximum = Math.max(1, ...result.points.map(point => Number(point.value) || 0));
   const index = new Supercluster<AssessmentPoint>({ radius: 52, maxZoom: 17 }).load(result.points.map(point => ({
@@ -99,6 +99,7 @@ function drawPoints(map: L.Map, result: AssessmentMapResult, options: typeof def
   })));
   const redraw = () => {
     const bounds = map.getBounds();
+    hover(null);
     layer.clearLayers();
     const bbox: [number, number, number, number] = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
     const visible = index.getClusters(bbox, options.aggregation === 'clusters' ? Math.floor(map.getZoom()) : 18);
@@ -117,7 +118,8 @@ function drawPoints(map: L.Map, result: AssessmentMapResult, options: typeof def
         const marker = L.marker([lat, lng], {
           icon: markerStyle(point, options, maximum), title: point.address || 'Property assessment',
         }).on('click', () => select({ kind: 'property', point }));
-        if (options.hover) marker.bindTooltip(pointContent(point, options), { direction: 'top' });
+        if (options.hover) marker.bindTooltip(pointContent(point, options), { direction: 'top' })
+          .on('mouseover', () => hover(point)).on('mouseout', () => hover(null));
         marker.addTo(layer);
       }
     }
@@ -214,10 +216,24 @@ function AssessmentSelectionPreview({ selection, clear }: { selection: Assessmen
   </section>;
 }
 
-export default function AssessmentMap({ preview }: { preview: ReactNode }) {
+export default function AssessmentMap({ preview, onSelect, renderProperty }: {
+  preview: ReactNode; onSelect: () => void; renderProperty: (point: AssessmentPoint) => ReactNode;
+}) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const [selection, setSelection] = useState<AssessmentSelection | null>(null);
+  const [hovered, setHovered] = useState<AssessmentPoint | null>(null);
+  const select = useCallback((selected: AssessmentSelection) => {
+    setSelection(selected);
+    onSelect();
+  }, [onSelect]);
+  const hasPreview = Boolean(preview);
+  useEffect(() => {
+    if (hasPreview) {
+      setSelection(null);
+      setHovered(null);
+    }
+  }, [hasPreview]);
   const [view, setView] = useState<AssessmentView>('Map');
   const [filters, setFilters] = useState(emptyFilters);
   const [query, setQuery] = useState<{ bounds: string | null; filters: typeof emptyFilters }>({ bounds: null, filters: emptyFilters });
@@ -293,9 +309,13 @@ export default function AssessmentMap({ preview }: { preview: ReactNode }) {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !result || view !== 'Map') return;
-    if (options.aggregation === 'region') return regions ? drawRegions(map, result.points, regions, options, setSelection) : undefined;
-    return options.aggregation === 'heat' ? drawHeat(map, result.points, options) : drawPoints(map, result, options, setSelection);
-  }, [result, options, view, regions]);
+    if (options.aggregation === 'region') return regions ? drawRegions(map, result.points, regions, options, select) : undefined;
+    return options.aggregation === 'heat' ? drawHeat(map, result.points, options) : drawPoints(map, result, options, select, setHovered);
+  }, [result, options, view, regions, select]);
+
+  const hoveredPoint = view === 'Map' && options.hover && (options.aggregation === 'none' || options.aggregation === 'clusters') ? hovered : null;
+  const point = selection?.kind === 'property' ? selection.point : selection ? null : hoveredPoint;
+  const property = point ? renderProperty(point) : null;
 
   const load = (nextFilters = filters) => {
     const map = mapRef.current;
@@ -398,9 +418,12 @@ export default function AssessmentMap({ preview }: { preview: ReactNode }) {
             </div>
           </div>
           <MapDataPreview title="Assessment preview">
-            {preview}
-            {selection ? <AssessmentSelectionPreview selection={selection} clear={() => setSelection(null)} />
-              : !preview && view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">Select an assessment or neighbourhood on the map to see its details.</p>}
+            {property ? <section aria-label="Map property details" className="space-y-2">
+              {selection && <button type="button" className="text-sm font-semibold text-indigo-700 dark:text-indigo-300"
+                onClick={() => { setSelection(null); setHovered(null); }}>Clear selection</button>}
+              {property}
+            </section> : selection ? <AssessmentSelectionPreview selection={selection} clear={() => setSelection(null)} />
+              : preview ?? (view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">Hover over a property for a preview or select it to keep its details open.</p>)}
           </MapDataPreview>
         </div>
       </div>

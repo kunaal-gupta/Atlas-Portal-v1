@@ -256,6 +256,20 @@ class PropertyIntelligenceTests(TestCase):
         neighbourhood_years = self.client.get(url, {"neighbourhood": "Windermere"}).json()["years"]
         self.assertEqual(neighbourhood_years[-1], {"assessment_year": 2025, "assessed_value": 400000.0, "count": 2})
 
+    def test_address_context_matches_basement_permits_to_the_civic_address(self):
+        suite = self.seed("suites", address="BSMT, 6040 - 106 STREET NW", address_key="BSMT 6040 106 STREET NW")
+        dataset = DATASETS["suites"]
+        dataset.source_table.objects.create(atlas_record=suite, job_number="156108830-003")
+        for index, key in enumerate(("BASEMENT SUITE 6040 106 ST NW", "BSMT 6040 106 STREET SE", "BSMT 6040 1060 STREET NW")):
+            record = dataset.table.objects.create(generation=suite.generation, source_id=f"suite-{index}", address=key, address_key=key)
+            dataset.source_table.objects.create(atlas_record=record, job_number=f"job-{index}")
+        self.client.force_authenticate(self.user)
+        records = self.client.get("/api/property-intelligence/address-context/", {"address": "6040 106 Street NW"}).json()["suites"]["records"]
+        self.assertCountEqual([row["job_number"] for row in records], ["156108830-003", "job-0"])
+        self.assertEqual({row["address_key"] for row in records}, {"6040 106 STREET NW"})
+        permit = next(row for row in records if row["job_number"] == "156108830-003")
+        self.assertEqual(permit["permit_address"], "BSMT, 6040 - 106 STREET NW")
+
     def test_address_context_pairs_published_parcels_and_secondary_suites(self):
         parcel = self.seed("parcels", address="42 Main Street NW", address_key="42 MAIN STREET NW")
         suite = self.seed("suites", address="42 Main Street NW", address_key="42 MAIN STREET NW")

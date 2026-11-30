@@ -1,6 +1,6 @@
 import { Building2, Search } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { getAddressContext, getCityData, type CityResult, type CityRow } from '../../api/cityData';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { getAddressContext, getCityData, type AssessmentPoint, type CityResult, type CityRow } from '../../api/cityData';
 import AssessmentHistory from '../../components/AssessmentHistory';
 import PageHeader from '../../components/shared/PageHeader';
 
@@ -8,16 +8,17 @@ const AssessmentMap = lazy(() => import('../../components/AssessmentMap'));
 
 const sources = ['assessment', 'parcels', 'property', 'suites'] as const;
 type LookupSource = (typeof sources)[number];
+type Lookup = Partial<Record<LookupSource, CityResult | null>>;
 const currency = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat('en-CA');
 const card = 'home-panel min-w-0';
 const fields: Record<string, string> = {
   neighbourhood: 'Neighbourhood', ward: 'Civic ward', account_number: 'Account number', suite: 'Suite',
   value: 'Municipal assessment', year: 'Assessment year', assessment_class: 'Assessment class',
-  legal_description: 'Legal description', zoning: 'Zoning', lot_area: 'Lot size (as reported)', gross_area: 'Gross building area',
+  plan: 'Plan', block: 'Block', lot: 'Lot', legal_unit: 'Legal unit', legal_description: 'Legal description', zoning: 'Zoning', lot_area: 'Lot size', gross_area: 'Gross building area (as reported)',
   building_type: 'Building type', built_year: 'Year built', garage: 'Garage', object_type: 'Parcel type', status: 'Address status',
   latitude: 'Latitude', longitude: 'Longitude', job_number: 'Suite permit number', permit_type: 'Suite permit type',
-  description: 'Suite permit description', issued: 'Suite permit issued',
+  permit_address: 'Suite permit address', dwelling_units: 'Dwelling units added', description: 'Suite permit description', issued: 'Suite permit issued',
 };
 
 const streetSuffixes: Record<string, string> = { ST: 'STREET', AVE: 'AVENUE', RD: 'ROAD', DR: 'DRIVE',
@@ -32,14 +33,70 @@ function addressIdentity(address: string) {
 }
 
 function valueText(field: string, value: NonNullable<CityRow[string]>) {
-  if (field === 'value') return formatted(value, true);
+  const text = String(value).trim();
+  if (field === 'value') return Number.isFinite(Number(text)) ? `${formatted(value, true)} CAD` : text;
+  if (field === 'lot_area' && Number.isFinite(Number(text))) return `${formatted(value)} m²`;
   if (field === 'garage') {
-    if (value === true || /^(Y|YES|TRUE)$/i.test(String(value))) return 'Yes';
-    if (value === false || /^(N|NO|FALSE)$/i.test(String(value))) return 'No';
+    if (/^(Y|YES|TRUE)$/i.test(text)) return 'Yes';
+    if (/^(N|NO|FALSE)$/i.test(text)) return 'No';
   }
-  return String(value);
+  return text;
 }
 
+function legalFields(record: CityRow): CityRow {
+  if (typeof record.legal_description !== 'string') return record;
+  const parsed = { ...record };
+  const residue = record.legal_description.replace(/\b(Plan|Block|Lot|Unit):\s*([\w-]+)/gi, (_, label: string, value: string) => {
+    const field = label.toLowerCase();
+    parsed[field === 'unit' ? 'legal_unit' : field] = value;
+    return '';
+  });
+  if (/^[\s,;]*$/.test(residue)) parsed.legal_description = null;
+  return parsed;
+}
+
+function civicAddress(record: CityRow) {
+  return addressIdentity(String(record.address_key || record.address || [record.number, record.street].filter(Boolean).join(' ')))
+    .replace(/^(?:BSMT|BASEMENT)(?: SUITE)? (?=\d)/, '');
+}
+
+async function loadContext(address: string, signal?: AbortSignal) {
+  const context = await getAddressContext(address, signal).catch(() => ({ parcels: null, property: null, suites: null }));
+  if (signal?.aborted || context.property?.records?.length) return context;
+  const property = await getCityData('property', 'lookup', { address }, signal).catch(() => context.property);
+  return { ...context, property };
+}
+
+function MapPropertyResults({ point }: { point: AssessmentPoint }) {
+  const [lookup, setLookup] = useState<Lookup>();
+  const row: CityRow = {
+    address: point.address ?? null, account_number: point.account_number ?? null, suite: point.suite ?? null,
+    value: point.value, neighbourhood: point.neighbourhood, ward: point.ward ?? null,
+    assessment_class: point.assessment_class ?? null, garage: point.garage ?? null,
+    latitude: point.lat, longitude: point.lng,
+  };
+  useEffect(() => {
+    if (!point.address) return;
+    const request = new AbortController();
+    const address = point.address;
+    const timer = window.setTimeout(async () => {
+      const context = await loadContext(address, request.signal);
+      if (request.signal.aborted) return;
+      for (const source of ['property', 'parcels', 'suites'] as const) {
+        const result = context[source];
+        if (!result) continue;
+        context[source] = { ...result, records: result.records?.filter(record =>
+          civicAddress(record) === addressIdentity(address)
+          && (!record.account_number || !point.account_number || String(record.account_number) === point.account_number)
+          && (source === 'suites' || !record.suite || String(record.suite).trim().toUpperCase() === point.suite?.trim().toUpperCase()),
+        ) };
+      }
+      setLookup(context);
+    }, 250);
+    return () => { window.clearTimeout(timer); request.abort(); };
+  }, [point]);
+  return <PropertySearchResults lookup={{ ...lookup, assessment: { source_url: 'https://data.edmonton.ca/d/q7d6-ambg', records: [row] } }} />;
+}
 
 function formatted(value: CityRow[string] | undefined, money = false) {
   if (value == null || value === '' || !Number.isFinite(Number(value))) return 'Unavailable';
@@ -50,7 +107,7 @@ function SourceLink({ result }: { result: CityResult }) {
   return <a className="mt-3 inline-block text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" href={result.source_url} target="_blank" rel="noreferrer">City of Edmonton dataset</a>;
 }
 
-function PropertySearchResults({ lookup }: { lookup: Partial<Record<LookupSource, CityResult | null>> }) {
+function PropertySearchResults({ lookup }: { lookup: Lookup }) {
   const properties = new Map<string, { address: string; records: CityRow[] }>();
   const links = new Set<string>();
   for (const source of sources) {
@@ -58,9 +115,9 @@ function PropertySearchResults({ lookup }: { lookup: Partial<Record<LookupSource
     for (const record of result?.records ?? []) {
       const address = String(record.address || [record.number, record.street].filter(Boolean).join(' '));
       if (!address) continue;
-      const key = addressIdentity(String(record.address_key || address));
-      const property = properties.get(key) ?? { address, records: [] };
-      property.records.push(record);
+      const key = civicAddress(record);
+      const property = properties.get(key) ?? { address: source === 'suites' && key !== addressIdentity(address) ? key : address, records: [] };
+      property.records.push(legalFields(source === 'suites' ? { ...record, permit_address: record.permit_address || address } : record));
       properties.set(key, property);
       if (result?.source_url) links.add(result.source_url);
     }
@@ -72,7 +129,6 @@ function PropertySearchResults({ lookup }: { lookup: Partial<Record<LookupSource
   return <>
     {[...properties].map(([key, { address, records }]) => {
       const accounts = [...new Set(records.flatMap(row => typeof row.account_number === 'string' && row.account_number ? [row.account_number] : []))];
-      const multipleUnits = accounts.length > 1 || new Set(records.flatMap(row => row.suite ? [String(row.suite)] : [])).size > 1;
       return <div className="space-y-2 border-b border-slate-200 pb-3 last:border-b-0 dark:border-slate-700" key={key}>
         <h5 className="break-words font-semibold">{address}</h5>
         <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-700">
@@ -82,6 +138,7 @@ function PropertySearchResults({ lookup }: { lookup: Partial<Record<LookupSource
               const value = record[field];
               if (value == null || value === '') continue;
               const text = valueText(field, value);
+              if (!text) continue;
               const identity = text.normalize('NFKC').toLocaleUpperCase('en-CA');
               const entry = values.get(identity) ?? { text, variants: new Set<string>() };
               const { variants } = entry;
@@ -94,7 +151,7 @@ function PropertySearchResults({ lookup }: { lookup: Partial<Record<LookupSource
               <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
               <dd className="space-y-1 break-words text-right font-medium">
                 {[...values.values()].map(({ text, variants }) => <div key={text}>{text}
-                  {(multipleUnits || values.size > 1) && variants.size > 0 && <small className="block font-normal text-slate-500 dark:text-slate-400">{[...variants].join(' · ')}</small>}
+                  {values.size > 1 && variants.size > 0 && <small className="block font-normal text-slate-500 dark:text-slate-400">{[...variants].join(' · ')}</small>}
                 </div>)}
               </dd>
             </div>;
@@ -114,8 +171,15 @@ function PropertySearchResults({ lookup }: { lookup: Partial<Record<LookupSource
 export default function CityIntelligencePage() {
   const [assessment, setAssessment] = useState<CityResult | null>();
   const [address, setAddress] = useState('');
-  const [lookup, setLookup] = useState<Partial<Record<LookupSource, CityResult | null>> | null>(null);
+  const [lookup, setLookup] = useState<Lookup | null>(null);
+  const searchRequest = useRef<AbortController | null>(null);
   const [searching, setSearching] = useState(false);
+  const clearLookup = useCallback(() => {
+    searchRequest.current?.abort();
+    setSearching(false);
+    setLookup(null);
+  }, []);
+  useEffect(() => () => searchRequest.current?.abort(), []);
   const [neighbourhoodQuery, setNeighbourhoodQuery] = useState('');
 
   useEffect(() => {
@@ -138,16 +202,18 @@ export default function CityIntelligencePage() {
         <h2 id="city-address-heading" className="home-section-title">Assessment and property lookup</h2>
         <form className="mt-3 flex flex-wrap gap-2" onSubmit={async event => {
           event.preventDefault();
+          searchRequest.current?.abort();
+          const request = new AbortController();
+          searchRequest.current = request;
           setSearching(true);
           setLookup(null);
           const streetAddress = address.trim();
           const [assessment, context] = await Promise.all([
-            getCityData('assessment', 'lookup', { address: streetAddress }).catch(() => null),
-            getAddressContext(streetAddress).catch(() => ({ parcels: null, property: null, suites: null })),
+            getCityData('assessment', 'lookup', { address: streetAddress }, request.signal).catch(() => null),
+            loadContext(streetAddress, request.signal),
           ]);
-          const property = context.property?.records?.length ? context.property
-            : await getCityData('property', 'lookup', { address: streetAddress }).catch(() => context.property);
-          setLookup({ ...context, assessment, property });
+          if (request.signal.aborted) return;
+          setLookup({ ...context, assessment });
           setSearching(false);
         }}>
           <input required aria-label="Edmonton address" placeholder="Street number and street name" value={address} onChange={event => setAddress(event.target.value)}
@@ -157,7 +223,9 @@ export default function CityIntelligencePage() {
       </section>
 
       <Suspense fallback={<p role="status" className={card}>Loading assessment map…</p>}>
-        <AssessmentMap preview={(searching || lookup) ? <section aria-label="Address search results" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
+        <AssessmentMap onSelect={clearLookup} renderProperty={point => point.address
+          ? <MapPropertyResults key={JSON.stringify([point.account_number, point.address, point.suite, point.lat, point.lng])} point={point} />
+          : null} preview={(searching || lookup) ? <section aria-label="Address search results" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
             <h4 className="text-sm font-semibold">Address search results</h4>
             {searching && <p role="status" className="text-sm text-slate-500">Searching…</p>}
             {lookup && <PropertySearchResults lookup={lookup} />}
