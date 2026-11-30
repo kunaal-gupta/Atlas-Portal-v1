@@ -279,26 +279,22 @@ Chart-data validation tests: `node --experimental-strip-types frontend/src/lib/r
 
 ### Edmonton City Intelligence
 
-Open **The Numbers → City Intelligence** for Edmonton residential assessments,
-address and permit lookup, and monthly permit activity. The homepage
-**Development Watch** tab lists records from the last 30 days. Atlas queries
-City datasets directly and labels results with links to their source.
+**City Intelligence** and **Neighbourhood Intelligence** read from published
+municipal snapshots in the Atlas database. Use **Admin → Municipal snapshots**
+to import or refresh City records. The importer needs outbound HTTPS to
+`data.edmonton.ca`. The assessment year comes from the coverage period stored
+with the published snapshot when the City provides it.
+
+The homepage **Development Watch** tab reads recent permits directly from the City.
 
 | Backend setting | Dataset |
 | --- | --- |
-| `EDMONTON_ASSESSMENT_DATASET` | Property assessment (default `q7d6-ambg`) |
 | `EDMONTON_BUILDING_DATASET` | General building permits (default `24uj-dj8v`) |
-| `EDMONTON_PROPERTY_DATASET` | Property Information (default `dkk9-cj3x`) |
 | `EDMONTON_DEVELOPMENT_DATASET` | Development Permits (default `2ccn-pwtu`) |
 | `EDMONTON_OPEN_DATA_TOKEN` | Optional private Socrata application token |
 
-Set overrides in `backend/.env` and restart Django. The server needs outbound
-HTTPS to `data.edmonton.ca`. Assessment summaries are cached for seven days,
-permit summaries and alerts for one day, and address results for 15 minutes.
-Atlas uses the latest assessment year when the dataset exposes an
-assessment-year field. Otherwise it uses the City's published coverage period,
-when present, independently of the metadata update timestamp. The assessment table reports averages and record counts.
-Permit amounts are declared construction values.
+Set overrides in `backend/.env` and restart Django. Live permit summaries and
+alerts are cached for one day. Permit amounts are declared construction values.
 
 The assessment map uses OpenStreetMap tiles and clusters up to 1,500
 residential assessment records per query. **Search this area** reloads points
