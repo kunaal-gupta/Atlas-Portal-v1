@@ -7,8 +7,8 @@ from datetime import date, timedelta
 from itertools import islice
 from math import cos, isfinite, radians
 
-from django.db.models import Avg, Count, F, Q, Sum
-from django.db.models.functions import Power, TruncMonth
+from django.db.models import Avg, Count, F, Q, Sum, TextField, Value
+from django.db.models.functions import Coalesce, NullIf, Power, TruncMonth
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.response import Response
@@ -97,6 +97,10 @@ def covers(geometry, lng, lat):
     ) for polygon in polygons)
 
 
+def request_categories(records):
+    return records.annotate(service=Coalesce(NullIf("city_data__service_category", Value("")), "category", output_field=TextField()))
+
+
 class PropertyIntelligenceView(APIView):
     permission_classes = [HasPortalAccess]
 
@@ -132,15 +136,16 @@ class PropertyLayerView(APIView):
             records = records.select_related("city_data")
 
         if key == "requests":
-            since = timezone.localdate() - timedelta(days=90)
-            groups = list(records.filter(record_date__gte=since).exclude(neighbourhood="")
-                          .values("neighbourhood", "category")
+            today = timezone.localdate(timezone=EDMONTON)
+            since = today - timedelta(days=89)
+            groups = list(request_categories(records.filter(record_date__range=(since, today)).exclude(neighbourhood=""))
+                          .values("neighbourhood", "service")
                           .annotate(count=Count("id"), lat=Avg("south"), lng=Avg("west")).order_by("-count")[:101])
             return Response({
                 "type": "FeatureCollection", "limited": len(groups) > 100,
                 "features": [{
                     "type": "Feature", "geometry": {"type": "Point", "coordinates": [round(row["lng"], 2), round(row["lat"], 2)]},
-                    "properties": {"neighbourhood": row["neighbourhood"], "category": row["category"],
+                    "properties": {"neighbourhood": row["neighbourhood"], "category": row["service"],
                                    "label": f"{row['count']} reports", "count": row["count"]},
                 } for row in groups[:100]],
             })
@@ -328,4 +333,45 @@ class MunicipalAnalyticsView(APIView):
         return Response({
             "year": year, "results": results,
             "neighbourhoods": [{"neighbourhood": name, "count": count} for name, count in ranking],
+        })
+
+
+class MunicipalNeighbourhoodView(APIView):
+    permission_classes = [HasPortalAccess]
+
+    def get(self, request):
+        name = request.query_params.get("name", "").strip()
+        if not name or len(name) > 200:
+            return Response({"detail": "Enter a valid neighbourhood name."}, status=400)
+
+        states = snapshots()
+        matches = Q(neighbourhood__iexact=name) | Q(neighbourhood=name.upper())
+        sections = {}
+        for key in ("historic", "renewal", "building", "development"):
+            records = live_records(key, states).filter(matches)
+            latest = records.order_by(F("record_date").desc(nulls_last=True), "-pk")
+            if key in ("historic", "renewal"):
+                latest = latest.select_related("city_data")
+            items = []
+            for row in latest[:6]:
+                item = record_summary(row)
+                source = getattr(row, "city_data", None)
+                if source and key == "renewal":
+                    item["label"] = source.type or item["label"]
+                    item["period"] = "–".join(filter(None, (source.construction_year_start, source.construction_year_end)))
+                if source and key == "historic":
+                    item["label"] = source.name_of_historic_resource or item["label"]
+                    item["category"] = source.warning_type_1 or item["category"]
+                items.append(item)
+            sections[key] = {"available": key in states, "count": records.count(), "records": items}
+
+        today = timezone.localdate(timezone=EDMONTON)
+        since = today - timedelta(days=89)
+        requests = live_records("requests", states).filter(matches, record_date__range=(since, today))
+        categories = request_categories(requests).exclude(service="").values("service").annotate(count=Count("id"))
+        categories = [{"category": row["service"], "count": row["count"]}
+                      for row in categories.order_by("-count", "service")[:6]]
+        return Response({
+            "sections": sections,
+            "requests": {"available": "requests" in states, "count": requests.count(), "days": 90, "categories": categories},
         })
