@@ -29,7 +29,13 @@ def backfill_source_columns(apps, schema_editor):
             last_pk = batch[-1].pk
 
 
+schema = import_module("apps.content.migrations.0017_city_source_columns")
+
+
 class Migration(migrations.Migration):
     atomic = False
     dependencies = [("content", "0018_city_table_names")]
-    operations = [migrations.RunPython(backfill_source_columns, migrations.RunPython.noop)]
+    operations = [
+        migrations.RunPython(schema.recreate_missing_city_tables, migrations.RunPython.noop),
+        migrations.RunPython(backfill_source_columns, migrations.RunPython.noop),
+    ]
