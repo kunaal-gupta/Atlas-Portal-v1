@@ -139,7 +139,8 @@ class MunicipalExplorerView(APIView):
                 rows = rows.filter(pk=int(record_id))
             rows = apply_filters(rows, params, fields)
             selected = params.get("columns", "").split(",") if params.get("columns") else [
-                name for name, field in fields.items() if column_kind(field) != "geometry"
+                name for name, field in fields.items()
+                if (record_id and params.get("include_geometry") == "1") or column_kind(field) != "geometry"
             ]
             if not selected or len(set(selected)) != len(selected) or not all(name in fields for name in selected):
                 raise ValueError

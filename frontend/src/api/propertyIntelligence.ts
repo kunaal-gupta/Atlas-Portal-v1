@@ -54,3 +54,9 @@ export type NeighbourhoodResearch = {
 };
 export const getNeighbourhoodResearch = (name: string, signal?: AbortSignal) =>
   getJson<NeighbourhoodResearch>(`${root}neighbourhood/?${new URLSearchParams({ name })}`, signal);
+
+export type NeighbourhoodPermit = 'building' | 'development';
+export const getNeighbourhoodPermits = (name: string, permit: NeighbourhoodPermit, offset: number, signal?: AbortSignal) =>
+  getJson<{ records: MunicipalRecord[]; next_offset: number | null }>(
+    `${root}neighbourhood/?${new URLSearchParams({ name, permit, offset: String(offset) })}`, signal,
+  );

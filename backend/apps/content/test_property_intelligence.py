@@ -331,6 +331,34 @@ class PropertyIntelligenceTests(TestCase):
         self.assertContains(self.client.get(admin_url), "Main Street 26")
         self.assertNotContains(self.client.get(admin_url), "Staged record")
 
+    def test_neighbourhood_permits_page_past_preview_and_show_full_record(self):
+        self.client.force_authenticate(self.user)
+        endpoint = "/api/property-intelligence/neighbourhood/"
+        for key in ("building", "development"):
+            first = self.seed(key, neighbourhood="Kenilworth", record_date=date(2025, 1, 1))
+            table = DATASETS[key].table
+            fields = {"geometry_point": {"type": "Point", "coordinates": [-113.5, 53.5]}}
+            DATASETS[key].source_table.objects.create(atlas_record=first, **fields)
+            table.objects.bulk_create([
+                table(generation=first.generation, source_id=str(index), neighbourhood="Kenilworth",
+                      record_date=date(2025, 2, 1))
+                for index in range(2, 33)
+            ])
+            table.objects.create(generation=first.generation, source_id="other", neighbourhood="Other")
+            table.objects.create(generation=uuid4(), source_id="staged", neighbourhood="Kenilworth")
+            summary = self.client.get(endpoint, {"name": "Kenilworth"}).json()["sections"][key]
+            self.assertEqual(summary["count"], 32)
+            self.assertEqual(len(summary["records"]), 6)
+            page = self.client.get(endpoint, {"name": "Kenilworth", "permit": key, "offset": 6}).json()
+            self.assertEqual(len(page["records"]), 24)
+            self.assertEqual(page["next_offset"], 30)
+            last = self.client.get(endpoint, {"name": "Kenilworth", "permit": key, "offset": 30}).json()
+            self.assertIsNone(last["next_offset"])
+            self.assertEqual(last["records"][-1]["id"], first.pk)
+            detail = self.client.get(f"/api/property-intelligence/data/{key}/", {"record": first.pk, "include_geometry": 1})
+            self.assertEqual(detail.json()["results"][0]["values"]["geometry_point"], fields["geometry_point"])
+        self.assertEqual(self.client.get(endpoint, {"name": "Kenilworth", "permit": "parcels"}).status_code, 400)
+
     def test_permit_map_filters_apply_before_returning_records(self):
         self.client.force_authenticate(self.user)
         self.seed("building", status="Approved", record_date=date(2025, 3, 1))
