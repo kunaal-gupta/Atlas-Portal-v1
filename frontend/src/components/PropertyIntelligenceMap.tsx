@@ -45,8 +45,8 @@ export default function PropertyIntelligenceMap({ layers, focus, onSelect }: {
     if (!canvas.current) return;
     const map = L.map(canvas.current, { minZoom: 9, maxZoom: 18, scrollWheelZoom: true, maxBounds: city.pad(0.25) });
     map.fitBounds(city);
-    L.tileLayer('https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
     mapRef.current = map;
     let timer: number;
