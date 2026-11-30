@@ -333,15 +333,19 @@ by neighbourhood and category.
 
 Run Django migrations before importing. From `backend/`, the first import is
 `python manage.py sync_municipal_data`. The command processes due datasets in
-pages of up to 1,000 City rows, starting at offset zero with a stable row-ID
-order. Snapshot checks include the City row count and source update timestamp.
+SODA2 pages of up to 1,000 rows across all 12 datasets, ordered by stable row
+ID with an explicit offset. The importer reduces page size on timeouts and
+oversized responses and saves progress after each page. A retry resumes a staged
+copy when its upstream row count and update timestamp still match. Run
+`python manage.py sync_municipal_data --retry-failed` to retry failed datasets
+immediately.
 Atlas publishes completed copies and preserves the previous snapshot if a
 refresh fails. The importer stores the current and previous snapshots and
 stages a fresh copy during a refresh. Allow disk space for all three states,
 especially for assessments and permits.
 
 In Django admin, open **Municipal snapshots** to view schedule, next run, last
-successful sync, and mapped row counts. Select a dataset and run **Test City API
+successful sync, staged progress, and mapped row counts. Select a dataset and run **Test City API
 for selected dataset** for an immediate metadata and sample-row check. **Queue
 selected datasets for manual refresh** marks a dataset due. View **Municipal
 import runs** for results, durations from start and finish times, and errors.

@@ -56,8 +56,8 @@ class CityDataError(Exception):
     pass
 
 
-def fetch_json(path):
-    connection = HTTPSConnection("data.edmonton.ca", timeout=5)
+def fetch_json(path, *, timeout=5, max_body=MAX_BODY):
+    connection = HTTPSConnection("data.edmonton.ca", timeout=timeout)
     try:
         headers = {"Accept": "application/json"}
         if settings.EDMONTON_OPEN_DATA_TOKEN:
@@ -66,16 +66,16 @@ def fetch_json(path):
         response = connection.getresponse()
         if response.status != 200:
             raise CityDataError(f"HTTP {response.status}")
-        body = response.read(MAX_BODY + 1)
-        if len(body) > MAX_BODY:
+        body = response.read(max_body + 1)
+        if len(body) > max_body:
             raise CityDataError("response exceeds limit")
         return json.loads(body)
     finally:
         connection.close()
 
 
-def rows(dataset, **query):
-    body = fetch_json(f"/resource/{dataset}.json?{urlencode(query)}")
+def rows(dataset, *, fetch=None, **query):
+    body = (fetch or fetch_json)(f"/resource/{dataset}.json?{urlencode(query)}")
     if not isinstance(body, list) or any(not isinstance(row, dict) for row in body):
         raise CityDataError("unexpected rows")
     return body

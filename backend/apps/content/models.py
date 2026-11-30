@@ -310,6 +310,7 @@ class MunicipalSnapshot(models.Model):
     metadata = models.JSONField(default=dict)
     import_token = models.UUIDField(null=True)
     import_started_at = models.DateTimeField(null=True)
+    checkpoint = models.JSONField(default=dict, blank=True)
 
 
 class MunicipalRecord(models.Model):

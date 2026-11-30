@@ -1,6 +1,8 @@
 from django.core.management.base import BaseCommand, CommandError
+from django.db.models import OuterRef, Subquery
 
 from ...city_data import CityDataError
+from ...models import MunicipalImportRun, MunicipalSnapshot
 from ...municipal_import import import_dataset
 from ...municipal_sources import DATASETS
 
@@ -12,11 +14,24 @@ class Command(BaseCommand):
         parser.add_argument("--dataset", action="append", choices=DATASETS, help="Import only this dataset (repeatable).")
         parser.add_argument("--force", action="store_true", help="Refresh selected datasets before their next scheduled run.")
 
+        parser.add_argument("--retry-failed", action="store_true", help="Retry datasets whose most recent import failed.")
+
+    def show_progress(self, key, copied, expected):
+        self.stdout.write(f"{key}: {copied:,} / {expected:,} rows staged")
+        self.stdout.flush()
+
     def handle(self, *args, **options):
         failed = []
-        for key in dict.fromkeys(options["dataset"] or DATASETS):
+        keys = dict.fromkeys(options["dataset"] or DATASETS)
+        if options["retry_failed"]:
+            attempts = MunicipalImportRun.objects.filter(dataset=OuterRef("dataset"), kind="Import").order_by("-started_at")
+            failed_keys = MunicipalSnapshot.objects.filter(dataset__in=keys).annotate(
+                latest_status=Subquery(attempts.values("status")[:1]),
+            ).filter(latest_status="Failed").values_list("dataset", flat=True)
+            keys = list(failed_keys)
+        for key in keys:
             try:
-                result = import_dataset(key, force=options["force"])
+                result = import_dataset(key, force=options["force"] or options["retry_failed"], progress=self.show_progress)
                 if result is not None:
                     self.stdout.write(f"{key}: {result[0]:,} rows copied, {result[1]:,} mappable")
             except Exception as error:

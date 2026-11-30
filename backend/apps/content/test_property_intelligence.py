@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 
 from .city_data import CityDataError
 from .models import MunicipalImportRun, MunicipalSnapshot, PortalAccess
-from .municipal_import import import_dataset, next_refresh
+from .municipal_import import fetch_page, import_dataset, next_refresh
 from .municipal_sources import DATASETS
 
 
@@ -30,13 +30,14 @@ class PropertyIntelligenceTests(TestCase):
         self.assertEqual(next_refresh(anchor, "weekly").day, 7)
         self.assertEqual(next_refresh(anchor, "monthly").day, 28)
 
+    @patch("apps.content.municipal_import.sleep")
     @patch("apps.content.municipal_import.PAGE_SIZE", 2)
     @patch("apps.content.municipal_import.metadata_for", return_value={
         "columns": [{"fieldName": "location", "dataTypeName": "point"}],
         "rowsUpdatedAt": 100,
     })
     @patch("apps.content.municipal_import.rows")
-    def test_paged_refresh_replaces_snapshot_only_on_complete_import(self, city_rows, metadata):
+    def test_paged_refresh_replaces_snapshot_only_on_complete_import(self, city_rows, metadata, sleep):
         data = [{":id": str(i), "address": f"{i + 10} Main St", "location": {"latitude": "53.5", "longitude": "-113.5"}}
                 for i in range(3)]
         city_rows.side_effect = [[{"total": "3"}], data[:2], data[2:]]
@@ -49,13 +50,33 @@ class PropertyIntelligenceTests(TestCase):
         self.assertTrue(all(call.kwargs["$order"] == ":id" for call in city_rows.call_args_list[1:]))
         self.assertIsNone(import_dataset("parcels"))
         self.assertEqual(DATASETS["parcels"].table.objects.get(source_id="0").raw["address"], "10 Main St")
-        city_rows.side_effect = [[{"total": "3"}], data[:2], CityDataError("HTTP 503")]
+        city_rows.side_effect = [[{"total": "3"}], data[:2], *[CityDataError("HTTP 503")] * 3]
         with self.assertRaises(CityDataError):
             import_dataset("parcels", force=True)
         state.refresh_from_db()
         self.assertEqual(state.generation, generation)
-        self.assertEqual(DATASETS["parcels"].table.objects.count(), 3)
+        table = DATASETS["parcels"].table
+        self.assertEqual(table.objects.filter(generation=generation).count(), 3)
+        self.assertEqual(state.checkpoint["rows"], 2)
+        self.assertEqual(table.objects.filter(generation=state.checkpoint["generation"]).count(), 2)
         self.assertEqual(set(MunicipalImportRun.objects.values_list("status", flat=True)), {"Succeeded", "Failed"})
+
+        city_rows.reset_mock()
+        city_rows.side_effect = [[{"total": "3"}], data[2:]]
+        call_command("sync_municipal_data", "--retry-failed")
+        state.refresh_from_db()
+        self.assertEqual(city_rows.call_args.kwargs["$offset"], 2)
+        self.assertNotEqual(state.generation, generation)
+        self.assertEqual(state.checkpoint, {})
+        self.assertEqual(table.objects.filter(generation=state.generation).count(), 3)
+
+    @patch("apps.content.municipal_import.rows")
+    def test_bulk_page_shrinks_without_skipping_rows(self, rows):
+        page = [{":id": "123"}]
+        rows.side_effect = [TimeoutError(), CityDataError("response exceeds limit"), page]
+        self.assertEqual(fetch_page("test-id", 2000, 1000), (page, 250))
+        self.assertEqual([call.kwargs["$limit"] for call in rows.call_args_list], [1000, 500, 250])
+        self.assertEqual([call.kwargs["$offset"] for call in rows.call_args_list], [2000, 2000, 2000])
 
     def seed(self, key, **fields):
         generation = uuid4()
