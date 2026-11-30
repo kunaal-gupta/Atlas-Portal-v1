@@ -498,9 +498,9 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
             </div>
             {view !== 'Map' && result && <div className="min-h-48 rounded-lg border border-slate-200 p-3 dark:border-slate-700"><AssessmentCharts view={view} result={result} /></div>}
             <div className="mt-2 flex flex-wrap items-start justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              {(view !== 'Map' || regions !== undefined) && <p role="status">{!neighbourhood ? (regions === null ? 'Neighbourhood boundaries are unavailable.' : regions === undefined ? 'Loading neighbourhood boundaries…' : 'Select a neighbourhood to load its assessment records.')
-                : error ? 'City assessments could not be updated. Adjust the map or try again.' : loading && result ? 'Updating assessment records…' : !result ? 'Loading assessment records…'
-                : `${result.points.length.toLocaleString('en-CA')} records loaded${result.year ? ` · Assessment year ${result.year}` : ''}${result.limited ? ` · Limited to ${result.limit.toLocaleString('en-CA')} records. Refine filters or search a smaller area.` : ''}`}</p>}
+              {(view !== 'Map' || regions !== undefined) && (!result || loading || error) && <p role="status">{!neighbourhood ? (regions === null ? 'Neighbourhood boundaries are unavailable.' : regions === undefined ? 'Loading neighbourhood boundaries…' : 'Select a neighbourhood to load its assessment records.')
+                : error ? 'City assessments could not be updated. Adjust the map or try again.' : result ? 'Updating assessment records…' : 'Loading assessment records…'}</p>}
+              {result?.limited && <p>Refine filters or zoom in to see assessments omitted from this view.</p>}
               {regions === null && <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
                 onClick={() => { setRegions(undefined); setBoundaryAttempt(value => value + 1); }}>Retry boundaries</button>}
               {neighbourhood && <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
