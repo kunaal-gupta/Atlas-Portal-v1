@@ -23,7 +23,7 @@ export const getMunicipalExplorer = (key: string, params: Record<string, string>
 
 export type NeighbourhoodResearch = {
   assessments: { available: boolean; average: number | null; count: number };
-  sections: Record<string, { available: boolean; count: number; records: (MunicipalRecord & { period?: string })[] }>;
+  sections: Record<string, { available: boolean; count: number; records: (MunicipalRecord & { period?: string; overlay_code?: string | null; overlay_name?: string | null })[] }>;
   requests: { available: boolean; count: number; days: number; categories: { category: string; count: number }[] };
 };
 export const getNeighbourhoodResearch = (name: string, signal?: AbortSignal) =>

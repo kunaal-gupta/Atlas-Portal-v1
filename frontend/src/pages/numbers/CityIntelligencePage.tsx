@@ -9,7 +9,7 @@ const AssessmentMap = lazy(() => import('../../components/AssessmentMap'));
 
 const sources = ['assessment', 'parcels', 'property', 'suites', 'zoning', 'overlays'] as const;
 const zoningFields = [
-  { source: 'zoning', field: 'zoning_bylaw', label: 'Zoning bylaws' },
+  { source: 'zoning', field: 'zoning_bylaw', label: 'Zoning' },
   { source: 'overlays', field: 'zoning_overlay', label: 'Zoning overlays' },
 ] as const;
 type ZoningSource = (typeof zoningFields)[number]['source'];
@@ -20,7 +20,7 @@ const card = 'home-panel min-w-0';
 const fields: Record<string, string> = {
   neighbourhood: 'Neighbourhood', ward: 'Civic ward', account_number: 'Account number', suite: 'Suite',
   value: 'Municipal assessment', year: 'Assessment year', assessment_class: 'Assessment class',
-  plan: 'Plan', block: 'Block', lot: 'Lot', legal_unit: 'Legal unit', legal_description: 'Legal description', zoning: 'Zoning', lot_area: 'Lot size (as reported)', gross_area: 'Gross building area (as reported)',
+  plan: 'Plan', block: 'Block', lot: 'Lot', legal_unit: 'Legal unit', legal_description: 'Legal description', lot_area: 'Lot size (as reported)', gross_area: 'Gross building area (as reported)',
   building_type: 'Building type', built_year: 'Year built', garage: 'Garage', object_type: 'Parcel type', status: 'Address status',
   latitude: 'Latitude', longitude: 'Longitude',
 };
@@ -190,20 +190,31 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
             </div>;
           })}
           {zoningFields.map(({ source, field, label }) => {
-            const matches = new Map<string, number>();
+            const matches = new Map<string, { id: number; code: string; name: string }>();
             for (const row of source === 'zoning' ? zoning : overlays) {
               if (typeof row[field] === 'string' && typeof row.record_id === 'number' && !matches.has(row[field])) {
-                matches.set(row[field], row.record_id);
+                matches.set(row[field], { id: row.record_id, code: String(row.overlay_code || row[field]), name: String(row.overlay_name || row[field]) });
               }
             }
-            if (!matches.size) return null;
+            const codes = source === 'zoning' && !matches.size
+              ? [...new Set(records.flatMap(row => typeof row.zoning === 'string' && row.zoning.trim() ? [row.zoning.trim()] : []))]
+              : [];
+            if (!matches.size && !codes.length) return null;
+            const links = [...matches].map(([text, { id, code, name }]) => (
+              <button key={id} type="button" onClick={() => setSelectedZone({ kind: source, id })}
+                title={source === 'overlays' ? name : undefined}
+                aria-label={source === 'overlays' && code !== name ? `${code} · ${name}` : undefined}
+                className="break-words text-right font-semibold text-indigo-700 underline underline-offset-2 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-100">
+                {source === 'overlays' ? code : text}
+              </button>
+            ));
             return <div key={source} className={detailRow}>
               <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
-              <dd className="space-y-1 text-right">
-                {[...matches].map(([text, id]) => <div key={id}>
-                  <button type="button" onClick={() => setSelectedZone({ kind: source, id })}
-                    className="break-words text-right font-semibold text-indigo-700 underline underline-offset-2 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-100">{text}</button>
-                </div>)}
+              <dd className="space-y-1 break-words text-right">
+                {codes.map(code => <div key={code}>{code}</div>)}
+                {source === 'overlays'
+                  ? <ul className="list-inside list-disc space-y-1">{links.map(link => <li key={link.key}>{link}</li>)}</ul>
+                  : links.map(link => <div key={link.key}>{link}</div>)}
               </dd>
             </div>;
           })}

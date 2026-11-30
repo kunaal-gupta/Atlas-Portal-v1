@@ -30,6 +30,7 @@ function HistoryRecords({ scope, value, showAvailable = false }: { scope: 'accou
   const neighbourhood = scope === 'neighbourhood';
   const maximum = Math.max(1, ...data.years.map(year => year.assessed_value));
   const records = <div className="mt-2 space-y-2">
+    {data.staged && <p className="text-xs text-slate-500 dark:text-slate-400">Showing saved records from an incomplete import.</p>}
     <table className="w-full text-left text-xs">
       <thead><tr className="border-b border-slate-200 dark:border-slate-700">
         <th scope="col" className="pb-1">Year</th>

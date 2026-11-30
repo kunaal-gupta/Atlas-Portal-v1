@@ -63,10 +63,14 @@ function LocalActivity({ name, openRecord }: { name: string; openRecord: (kind: 
       </h4>
       {!section.available ? <p className="mt-2 text-xs text-slate-500">City records are unavailable.</p>
         : !section.count ? <p className="mt-2 text-xs text-slate-500">No matching records.</p>
-        : <ul className="mt-2 max-h-56 divide-y divide-slate-100 overflow-y-auto overscroll-contain text-xs dark:divide-slate-700">
+        : <ul className={`mt-2 max-h-56 divide-y divide-slate-100 overflow-y-auto overscroll-contain text-xs dark:divide-slate-700 ${key === 'overlays' ? 'list-inside list-disc' : ''}`}>
           {section.records.map(record => <li className="py-1.5" key={record.id}>
             <button type="button" onClick={() => openRecord(key, record.id)}
-              className="break-words text-left font-semibold text-indigo-700 underline underline-offset-2 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-100">{record.label}</button>
+              title={key === 'overlays' ? record.overlay_name || record.label : undefined}
+              aria-label={key === 'overlays' && record.overlay_code ? `${record.overlay_code} · ${record.overlay_name || record.label}` : undefined}
+              className="break-words text-left font-semibold text-indigo-700 underline underline-offset-2 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-100">
+              {key === 'overlays' ? record.overlay_code || record.label : record.label}
+            </button>
           </li>)}
         </ul>}
     </section>;

@@ -87,6 +87,7 @@ export function neighbourhoodKey(record: CityNeighbourhood) {
 
 type AssessmentHistoryResult = {
   available: boolean;
+  staged?: boolean;
   source_url: string;
   imported_at: string | null;
   years: { assessment_year: number; assessed_value: number; count?: number }[];
