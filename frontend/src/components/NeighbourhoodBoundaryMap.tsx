@@ -210,7 +210,7 @@ export default function NeighbourhoodBoundaryMap({ records, selected, compared, 
       {!loading && enabled.map(key => {
         const state = layers[key];
         return state?.unavailable ? <span key={key}>{neighbourhoodLayers[key].label} unavailable</span> : state?.data && <span key={key}>
-          {neighbourhoodLayers[key].label} · {state.data.features.length} in view{state.data.limited ? ' · zoom in for more' : ''}
+          {neighbourhoodLayers[key].label} · {state.data.features.length} in view{state.data.limited ? ' · zoom in for more' : ''}{state.data.staged ? ' · partial import' : ''}
         </span>;
       })}
       {!loading && enabled.some(key => layers[key]?.unavailable) && <button type="button" className="font-semibold text-indigo-700 dark:text-indigo-300"

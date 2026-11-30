@@ -95,11 +95,11 @@ function LocalActivity({ name, openRecord }: { name: string; openRecord: (kind: 
         <span>311 requests</span>{requests.available && <span>{requests.count.toLocaleString('en-CA')}</span>}
       </h4>
       {requests.available ? <>
-        <p className="mt-1 text-xs text-slate-500">Past {requests.days} days</p>
+        <p className="mt-1 text-xs text-slate-500">Past {requests.days} days{requests.staged ? ' · Partial import' : ''}</p>
         {requests.categories.length ? <ul className="mt-2 space-y-1 text-xs">{requests.categories.map(item =>
           <li key={item.category} className="flex justify-between gap-2"><span>{item.category}</span><span>{item.count.toLocaleString('en-CA')}</span></li>
-        )}</ul> : <p className="mt-2 text-xs text-slate-500">{requests.count ? 'No category breakdown available.' : 'No matching requests.'}</p>}
-      </> : <p className="mt-2 text-xs text-slate-500">City records are unavailable.</p>}
+        )}</ul> : <p className="mt-2 text-xs text-slate-500">{requests.count ? 'No category breakdown available.' : requests.staged ? 'No matching requests in the saved records yet.' : 'No matching requests.'}</p>}
+      </> : <p className="mt-2 text-xs text-slate-500">No 311 records have been imported yet.</p>}
     </section>
   </div>;
 }
@@ -168,7 +168,7 @@ function NeighbourhoodComparison({ records, selected, remove, choose }: {
                   const key = neighbourhoodKey(record);
                   const data = results[key];
                   const count = layer === 'requests' ? data?.requests : data?.sections[layer];
-                  return <td key={key} className="p-2 text-right tabular-nums">{count?.available ? count.count.toLocaleString('en-CA')
+                  return <td key={key} className="p-2 text-right tabular-nums">{count?.available ? <>{count.count.toLocaleString('en-CA')}{layer === 'requests' && data?.requests.staged && <span className="block text-xs text-slate-500">Partial</span>}</>
                     : data === undefined ? <span aria-label="Loading">…</span> : <span aria-label="Unavailable">—</span>}</td>;
                 })}
               </tr>)}

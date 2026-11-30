@@ -6,6 +6,7 @@ from collections import Counter
 from datetime import date, timedelta
 from itertools import islice
 from math import cos, isfinite, radians
+from uuid import UUID
 
 from django.core.cache import cache
 from django.db.models import Avg, Count, F, Q, Sum, TextField, Value
@@ -44,6 +45,19 @@ def live_records(key, states):
     state = states.get(key)
     table = DATASETS[key].table
     return table.objects.filter(generation=state.generation) if state else table.objects.none()
+
+
+def request_snapshot(states):
+    if published := states.get("requests"):
+        return published.generation, False, published.geo_rows
+    checkpoint = (MunicipalSnapshot.objects.filter(dataset="requests")
+                  .values_list("checkpoint", flat=True).first()) or {}
+    if checkpoint.get("rows", 0):
+        try:
+            return UUID(checkpoint["generation"]), True, checkpoint.get("geo_rows", 0)
+        except (KeyError, ValueError, TypeError, AttributeError):
+            pass
+    return None, False, 0
 
 
 def city_url(key):
@@ -134,26 +148,30 @@ class PropertyLayerView(APIView):
         except (ValueError, OverflowError):
             return Response({"detail": "Invalid Edmonton map bounds."}, status=400)
         states = snapshots()
-        if key not in states or not states[key].geo_rows:
-            return Response({"detail": "No mappable City snapshot is available for this layer."}, status=503)
-        records = area_records(live_records(key, states), bounds)
-        if key == "boundaries":
-            records = records.select_related("city_data")
-
         if key == "requests":
+            generation, staged, geo_rows = request_snapshot(states)
+            if not geo_rows:
+                return Response({"detail": "No mappable City records are available for this layer."}, status=503)
+            records = area_records(DATASETS[key].table.objects.filter(generation=generation), bounds)
             today = timezone.localdate(timezone=EDMONTON)
             since = today - timedelta(days=89)
             groups = list(request_categories(records.filter(record_date__range=(since, today)).exclude(neighbourhood=""))
                           .values("neighbourhood", "service")
                           .annotate(count=Count("id"), lat=Avg("south"), lng=Avg("west")).order_by("-count")[:101])
             return Response({
-                "type": "FeatureCollection", "limited": len(groups) > 100,
+                "type": "FeatureCollection", "limited": len(groups) > 100, "staged": staged,
                 "features": [{
                     "type": "Feature", "geometry": {"type": "Point", "coordinates": [round(row["lng"], 2), round(row["lat"], 2)]},
                     "properties": {"neighbourhood": row["neighbourhood"], "category": row["service"],
                                    "label": f"{row['count']} reports", "count": row["count"]},
                 } for row in groups[:100]],
             })
+
+        if key not in states or not states[key].geo_rows:
+            return Response({"detail": "No mappable City snapshot is available for this layer."}, status=503)
+        records = area_records(live_records(key, states), bounds)
+        if key == "boundaries":
+            records = records.select_related("city_data")
 
         if key in ("building", "development"):
             if neighbourhood := request.query_params.get("neighbourhood", "").strip()[:200]:
@@ -460,7 +478,10 @@ class MunicipalNeighbourhoodView(APIView):
 
         today = timezone.localdate(timezone=EDMONTON)
         since = today - timedelta(days=89)
-        requests = live_records("requests", states).filter(matches, record_date__range=(since, today))
+        request_generation, requests_staged, _ = request_snapshot(states)
+        requests = DATASETS["requests"].table.objects.filter(
+            matches, generation=request_generation, record_date__range=(since, today),
+        )
         categories = request_categories(requests).exclude(service="").values("service").annotate(count=Count("id"))
         categories = [{"category": row["service"], "count": row["count"]}
                       for row in categories.order_by("-count", "service")[:6]]
@@ -470,7 +491,10 @@ class MunicipalNeighbourhoodView(APIView):
         return Response({
             "sections": {**sections, **neighbourhood_zoning(states, name)},
             "assessments": {"available": "assessments" in states, **assessments},
-            "requests": {"available": "requests" in states, "count": requests.count(), "days": 90, "categories": categories},
+            "requests": {
+                "available": request_generation is not None, "staged": requests_staged,
+                "count": requests.count(), "days": 90, "categories": categories,
+            },
         })
 
 

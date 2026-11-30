@@ -6,7 +6,7 @@ export type MunicipalRecord = {
   record_date: string | null; amount: number | string | null;
 };
 export type LookupChoice = MunicipalRecord & { source: string; center: [number, number] | null };
-export type LayerData = FeatureCollection<Geometry, Partial<MunicipalRecord> & { count?: number }> & { limited: boolean };
+export type LayerData = FeatureCollection<Geometry, Partial<MunicipalRecord> & { count?: number }> & { limited: boolean; staged?: boolean };
 const root = '/api/property-intelligence/';
 export const getMunicipalLayer = (key: string, bounds: string, filters: Record<string, string> = {}, signal?: AbortSignal) => getJson<LayerData>(`${root}layers/${key}/?${new URLSearchParams({ bounds, ...filters })}`, signal);
 
@@ -24,7 +24,7 @@ export const getMunicipalExplorer = (key: string, params: Record<string, string>
 export type NeighbourhoodResearch = {
   assessments: { available: boolean; average: number | null; count: number };
   sections: Record<string, { available: boolean; count: number; records: (MunicipalRecord & { period?: string; overlay_code?: string | null; overlay_name?: string | null })[] }>;
-  requests: { available: boolean; count: number; days: number; categories: { category: string; count: number }[] };
+  requests: { available: boolean; staged?: boolean; count: number; days: number; categories: { category: string; count: number }[] };
 };
 export const getNeighbourhoodResearch = (name: string, signal?: AbortSignal) =>
   getJson<NeighbourhoodResearch>(`${root}neighbourhood/?${new URLSearchParams({ name })}`, signal);

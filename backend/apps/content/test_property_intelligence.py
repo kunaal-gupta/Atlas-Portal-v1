@@ -181,6 +181,34 @@ class PropertyIntelligenceTests(TestCase):
         self.assertEqual(record["properties"]["count"], 1)
         self.assertNotIn("12 Main", str(body))
 
+    def test_311_uses_saved_aggregates_until_a_snapshot_is_published(self):
+        from django.utils import timezone as django_timezone
+
+        self.client.force_authenticate(self.user)
+        today = django_timezone.localdate(timezone=EDMONTON)
+        staged = uuid4()
+        MunicipalSnapshot.objects.filter(dataset="requests").update(
+            checkpoint={"generation": str(staged), "rows": 1, "geo_rows": 1},
+        )
+        DATASETS["requests"].table.objects.create(
+            generation=staged, source_id="staged", neighbourhood="Kenilworth", category="Potholes",
+            record_date=today, address="Private test address", south=53.503, north=53.503, west=-113.504, east=-113.504,
+        )
+        url = "/api/property-intelligence/neighbourhood/"
+        section = self.client.get(url, {"name": "Kenilworth"}).json()["requests"]
+        self.assertTrue(section["available"])
+        self.assertTrue(section["staged"])
+        self.assertEqual(section["categories"], [{"category": "Potholes", "count": 1}])
+        layer = self.client.get("/api/property-intelligence/layers/requests/").json()
+        self.assertTrue(layer["staged"])
+        self.assertEqual(layer["features"][0]["properties"]["count"], 1)
+        self.assertNotIn("Private test address", str(layer))
+
+        self.seed("requests", neighbourhood="Kenilworth", category="Graffiti", record_date=today)
+        section = self.client.get(url, {"name": "Kenilworth"}).json()["requests"]
+        self.assertFalse(section["staged"])
+        self.assertEqual(section["categories"], [{"category": "Graffiti", "count": 1}])
+
     def test_neighbourhood_activity_uses_published_records_and_public_311_counts(self):
         from django.utils import timezone as django_timezone
 
