@@ -571,7 +571,8 @@ class MunicipalAddressContextView(APIView):
                 "year_built": "built_year", "garage": "garage", "ward": "ward",
                 "latitude": "latitude", "longitude": "longitude",
             },
-            "parcels": {"sub_address": "suite", "object_type": "object_type", "city_status": "status"},
+            "parcels": {"sub_address": "suite", "object_type": "object_type", "city_status": "status",
+                        "latitude": "latitude", "longitude": "longitude"},
             "suites": {"job_number": "job_number", "permit_type": "permit_type", "permit_description": "description",
                        "permit_issued_date": "issued", "statscan_building_type": "building_type",
                        "statscan_dwelling_units": "dwelling_units"},
@@ -588,6 +589,11 @@ class MunicipalAddressContextView(APIView):
                 if city_record is None:
                     continue
                 values = {alias: getattr(city_record, field) for field, alias in fields.items()}
+                if key in ("property", "parcels"):
+                    if values["latitude"] is None:
+                        values["latitude"] = row.south
+                    if values["longitude"] is None:
+                        values["longitude"] = row.west
                 if values.get("issued"):
                     values["issued"] = values["issued"].astimezone(EDMONTON).date().isoformat()
                 civic_key = suite_civic_key(row.address_key) if key == "suites" else row.address_key

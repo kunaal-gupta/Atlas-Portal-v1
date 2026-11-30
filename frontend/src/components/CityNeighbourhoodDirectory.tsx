@@ -247,7 +247,7 @@ export default function CityNeighbourhoodDirectory() {
   const [ward, setWard] = useState('');
   const [district, setDistrict] = useState('');
   const [options, setOptions] = useState(boundaryDefaults);
-  const [enabled, setEnabled] = useState<NeighbourhoodLayer[]>(['building', 'development']);
+  const [enabled, setEnabled] = useState<NeighbourhoodLayer[]>([]);
   const [permitYear, setPermitYear] = useState('');
   const setOption = <K extends keyof typeof boundaryDefaults,>(key: K, value: (typeof boundaryDefaults)[K]) =>
     setOptions(current => ({ ...current, [key]: value }));
@@ -395,7 +395,7 @@ export default function CityNeighbourhoodDirectory() {
           </>}
           <button type="button" className="min-h-10 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => {
             setQuery(''); setWard(''); setDistrict(''); setHistorical(false); setOptions(boundaryDefaults); setPage(0);
-            selectNeighbourhood(''); setEnabled(['building', 'development']); setPermitYear(''); setComparison([]); setCompare(false); setComparisonMessage('');
+            selectNeighbourhood(''); setEnabled([]); setPermitYear(''); setComparison([]); setCompare(false); setComparisonMessage('');
           }}>Reset settings</button>
         </aside>
         <div className={`grid min-w-0 gap-4 ${compare ? "xl:grid-cols-[minmax(0,1fr)_360px]" : "xl:grid-cols-[minmax(0,1fr)_300px]"}`}>

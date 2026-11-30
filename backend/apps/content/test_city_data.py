@@ -73,6 +73,7 @@ class EdmontonDataTests(TestCase):
         self.assertEqual(summary["neighbourhoods"][0]["neighbourhood"], "Keswick")
         lookup = self.client.get(path + "lookup/", {"address": "12 Main St NW"}).json()
         self.assertEqual([row["account_number"] for row in lookup["records"]], ["000"])
+        self.assertEqual((lookup["records"][0]["latitude"], lookup["records"][0]["longitude"]), (53.51, -113.5))
         self.assertEqual(self.client.get(path + "map/", {"bounds": "nan,-113.7,53.6,-113.4"}).status_code, 400)
         self.assertEqual(self.client.get(path + "map/", {"min_value": "500000", "max_value": "100000"}).status_code, 400)
         result = self.client.get(path + "map/", {"bounds": "53.4,-113.7,53.6,-113.4", "ward": "Métis", "min_value": "300000"}).json()

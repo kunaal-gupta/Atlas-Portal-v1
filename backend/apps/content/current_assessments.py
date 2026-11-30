@@ -87,7 +87,10 @@ class CurrentAssessmentView(APIView):
         if operation == "lookup":
             key = address_key(address)
             matches = records.filter(Q(address_key=key) | Q(address_key__startswith=key + " "))
-            result = {"records": [assessment_fields(row) for row in matches.select_related("city_data").order_by("pk")[:15]]}
+            result = {"records": [
+                {**assessment_fields(row), "latitude": row.south, "longitude": row.west}
+                for row in matches.select_related("city_data").order_by("pk")[:15]
+            ]}
         elif operation == "map":
             result = {**assessment_points(records, bounds, filters), "coverage": coverage}
         else:

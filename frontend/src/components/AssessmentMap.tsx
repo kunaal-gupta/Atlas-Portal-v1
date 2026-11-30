@@ -262,15 +262,31 @@ function NeighbourhoodPropertyList({ name, points, choose }: {
   </section>;
 }
 
-export default function AssessmentMap({ preview, onSelect, renderProperty }: {
-  preview: ReactNode; onSelect: () => void; renderProperty: (point: AssessmentPoint, year?: string | null) => ReactNode;
+export type PropertyPin = { lat: number; lng: number; address?: string };
+
+function drawPropertyPin(map: L.Map, pin: PropertyPin) {
+  const icon = L.divIcon({
+    className: '',
+    html: '<span style="display:block;position:absolute;left:2px;top:2px;width:26px;height:26px;transform:rotate(-45deg);border-radius:50% 50% 50% 0;background:#dc2626;border:2px solid white;box-shadow:0 2px 5px #0f172a66"><span style="display:block;margin:7px;width:8px;height:8px;border-radius:50%;background:white"></span></span>',
+    iconSize: [30, 35],
+    iconAnchor: [15, 33],
+  });
+  const marker = L.marker([pin.lat, pin.lng], { icon, title: pin.address || 'Selected property', interactive: false, keyboard: false }).addTo(map);
+  marker.getElement()?.setAttribute('data-selected-property-pin', '');
+  return () => { marker.remove(); };
+}
+
+export default function AssessmentMap({ preview, searchPin, onSelect, renderProperty }: {
+  preview: ReactNode; searchPin?: PropertyPin; onSelect: () => void; renderProperty: (point: AssessmentPoint, year?: string | null) => ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const searchReturnView = useRef<{ center: L.LatLng; zoom: number } | null>(null);
   const [selection, setSelection] = useState<AssessmentSelection | null>(null);
   const [hovered, setHovered] = useState<AssessmentPoint | null>(null);
   const select = useCallback((selected: AssessmentSelection) => {
     setSelection(selected);
+    if (selected.kind === 'property') setView('Map');
     onSelect();
   }, [onSelect]);
   const hasPreview = Boolean(preview);
@@ -281,6 +297,7 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
     }
   }, [hasPreview]);
   const [view, setView] = useState<AssessmentView>('Map');
+  const pinnedProperty = searchPin ?? (selection?.kind === 'property' ? selection.point : null);
   const [filters, setFilters] = useState(emptyFilters);
   const [query, setQuery] = useState<{ bounds: string | null; filters: typeof emptyFilters }>({ bounds: null, filters: emptyFilters });
   const [neighbourhood, setNeighbourhood] = useState<CityNeighbourhood | null>(null);
@@ -306,7 +323,23 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
     return () => { mapRef.current = null; map.remove(); };
   }, []);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (searchPin) {
+      searchReturnView.current ??= { center: map.getCenter(), zoom: map.getZoom() };
+      setView('Map');
+      map.setView([searchPin.lat, searchPin.lng], Math.max(15, map.getZoom()), { animate: false });
+    } else if (searchReturnView.current) {
+      const { center, zoom } = searchReturnView.current;
+      searchReturnView.current = null;
+      map.setView(center, zoom, { animate: false });
+    }
+  }, [searchPin]);
+
   const chooseNeighbourhood = useCallback((region: CityNeighbourhood | null) => {
+    searchReturnView.current = null;
+    onSelect();
     const map = mapRef.current;
     if (map && region?.boundary) {
       const bounds = L.geoJSON(region.boundary).getBounds();
@@ -320,7 +353,7 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
     setResult(null);
     setError(false);
     setQuery(current => ({ ...current, bounds: region && map ? assessmentBounds(map) : null }));
-  }, []);
+  }, [onSelect]);
 
   useEffect(() => {
     let active = true;
@@ -356,7 +389,7 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
   useEffect(() => {
     const map = mapRef.current;
     const element = container.current;
-    if (!map || !element || view !== 'Map') return;
+    if (!map || !element || view !== 'Map' || searchPin) return;
     let timer: number | undefined;
     const update = () => {
       const bounds = assessmentBounds(map);
@@ -380,7 +413,7 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
       resize.disconnect();
       window.clearTimeout(timer);
     };
-  }, [view, neighbourhood]);
+  }, [view, neighbourhood, searchPin]);
 
   useEffect(() => {
     if (!neighbourhood || query.bounds === null) return;
@@ -396,10 +429,12 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !result || view !== 'Map') return;
+    if (!map || view !== 'Map') return;
+    if (pinnedProperty) return drawPropertyPin(map, pinnedProperty);
+    if (!result) return;
     if (options.aggregation === 'region') return neighbourhood ? drawRegions(map, result.points, [neighbourhood], options, select) : undefined;
     return options.aggregation === 'heat' ? drawHeat(map, result.points, options) : drawPoints(map, result, options, select, setHovered);
-  }, [result, options, view, neighbourhood, select]);
+  }, [pinnedProperty, result, options, view, neighbourhood, select]);
 
   const hoveredPoint = view === 'Map' && options.hover && (options.aggregation === 'none' || options.aggregation === 'clusters') ? hovered : null;
   const point = selection?.kind === 'property' ? selection.point : selection ? null : hoveredPoint;
