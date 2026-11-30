@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import L from 'leaflet';
 import Supercluster from 'supercluster';
 import {
-  getAssessmentMap, getNeighbourhoods, neighbourhoodName,
+  getAssessmentMap, getNeighbourhoods, neighbourhoodKey, neighbourhoodName,
   type AssessmentMapResult, type AssessmentPoint, type CityNeighbourhood,
 } from '../api/cityData';
 import AssessmentCharts, { money, viewNames, type AssessmentView } from './AssessmentCharts';
@@ -36,7 +36,7 @@ function assessmentBounds(map: L.Map) {
   return Number(south) < Number(north) && Number(west) < Number(east) ? [south, west, north, east].join(',') : null;
 }
 
-const emptyFilters = { class: 'residential', neighbourhood: '', ward: '', min_value: '', max_value: '' };
+const emptyFilters = { class: 'residential', ward: '', min_value: '', max_value: '' };
 const defaults = {
   aggregation: 'none', colour: '#e67824', colourBy: 'none', resize: 'none', opacity: 85, size: 10,
   shape: 'filled', hover: true, singular: 'Record', plural: 'Records', title: 'address',
@@ -157,6 +157,32 @@ function drawHeat(map: L.Map, points: AssessmentPoint[], options: typeof default
   return () => { map.off('move zoom resize', draw); canvas.remove(); };
 }
 
+function drawNeighbourhoods(map: L.Map, regions: CityNeighbourhood[], choose: (region: CityNeighbourhood) => void) {
+  const features = regions.flatMap((region, index) => region.boundary
+    ? [{ type: 'Feature' as const, geometry: region.boundary, properties: { index } }] : []);
+  return L.geoJSON(features, {
+    style: { color: '#155e75', weight: 1, fillColor: '#0891b2', fillOpacity: .13 },
+    onEachFeature: (feature, path) => {
+      const region = regions[feature.properties.index];
+      const name = neighbourhoodName(region);
+      path.bindTooltip(() => content(name, []), { sticky: true });
+      path.on('click', () => choose(region));
+      path.on('add', () => {
+        const element = (path as L.Path).getElement();
+        element?.setAttribute('role', 'button');
+        element?.setAttribute('tabindex', '0');
+        element?.setAttribute('aria-label', name);
+        element?.addEventListener('keydown', event => {
+          if (event instanceof KeyboardEvent && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            choose(region);
+          }
+        });
+      });
+    },
+  }).addTo(map);
+}
+
 function drawRegions(map: L.Map, points: AssessmentPoint[], regions: CityNeighbourhood[], options: typeof defaults, select: (selection: AssessmentSelection) => void) {
   const counts = new Map<string, number>();
   for (const point of points) {
@@ -237,9 +263,12 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
   const [view, setView] = useState<AssessmentView>('Map');
   const [filters, setFilters] = useState(emptyFilters);
   const [query, setQuery] = useState<{ bounds: string | null; filters: typeof emptyFilters }>({ bounds: null, filters: emptyFilters });
+  const [neighbourhood, setNeighbourhood] = useState<CityNeighbourhood | null>(null);
   const [options, setOptions] = useState(defaults);
   const [result, setResult] = useState<AssessmentMapResult | null>(null);
   const [regions, setRegions] = useState<CityNeighbourhood[] | null>();
+  const [boundaryAttempt, setBoundaryAttempt] = useState(0);
+  const boundaryLayer = useRef<L.GeoJSON | null>(null);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
   const setOption = <K extends keyof typeof defaults,>(key: K, value: (typeof defaults)[K]) =>
@@ -257,6 +286,53 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
     return () => { mapRef.current = null; map.remove(); };
   }, []);
 
+  const chooseNeighbourhood = useCallback((region: CityNeighbourhood | null) => {
+    const map = mapRef.current;
+    if (map && region?.boundary) {
+      const bounds = L.geoJSON(region.boundary).getBounds();
+      if (bounds.isValid()) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 15, animate: false });
+    } else if (map && !region) {
+      map.fitBounds(cityBounds, { animate: false });
+    }
+    setSelection(null);
+    setHovered(null);
+    setNeighbourhood(region);
+    setResult(null);
+    setError(false);
+    setQuery(current => ({ ...current, bounds: region && map ? assessmentBounds(map) : null }));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getNeighbourhoods().then(({ results }) => {
+      const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Edmonton', dateStyle: 'short' }).format();
+      if (active) setRegions(results.filter(region => region.boundary
+        && (!region.start_date || region.start_date.slice(0, 10) <= date)
+        && (!region.end_date || region.end_date.slice(0, 10) >= date)));
+    }).catch(() => { if (active) setRegions(null); });
+    return () => { active = false; };
+  }, [boundaryAttempt]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !regions || view !== 'Map') return;
+    const layer = drawNeighbourhoods(map, regions, chooseNeighbourhood);
+    boundaryLayer.current = layer;
+    return () => { boundaryLayer.current = null; layer.remove(); };
+  }, [regions, view, chooseNeighbourhood]);
+
+  useEffect(() => {
+    const layer = boundaryLayer.current;
+    if (!layer || !regions) return;
+    layer.eachLayer(path => {
+      if (!(path instanceof L.Polygon)) return;
+      const index = path.feature?.properties.index;
+      const active = regions[index] === neighbourhood;
+      path.setStyle({ weight: active ? 3 : 1, fillOpacity: active ? .25 : .13 });
+      path.getElement()?.setAttribute('aria-pressed', String(active));
+    });
+  }, [neighbourhood, regions, view]);
+
   useEffect(() => {
     const map = mapRef.current;
     const element = container.current;
@@ -264,7 +340,7 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
     let timer: number | undefined;
     const update = () => {
       const bounds = assessmentBounds(map);
-      if (bounds) setQuery(current => current.bounds === bounds ? current : { ...current, bounds });
+      if (neighbourhood) setQuery(current => current.bounds === bounds ? current : { ...current, bounds });
     };
     const schedule = () => {
       window.clearTimeout(timer);
@@ -284,40 +360,33 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
       resize.disconnect();
       window.clearTimeout(timer);
     };
-  }, [view]);
+  }, [view, neighbourhood]);
 
   useEffect(() => {
-    if (query.bounds === null) return;
+    if (!neighbourhood || query.bounds === null) return;
     const request = new AbortController();
     setLoading(true);
     setError(false);
-    getAssessmentMap(query.bounds, query.filters, request.signal)
+    getAssessmentMap(query.bounds, { ...query.filters, neighbourhood: neighbourhood.name || neighbourhoodName(neighbourhood) }, request.signal)
       .then(data => { if (!request.signal.aborted) setResult(data); })
       .catch(() => { if (!request.signal.aborted) setError(true); })
       .finally(() => { if (!request.signal.aborted) setLoading(false); });
     return () => request.abort();
-  }, [query]);
-
-  useEffect(() => {
-    if (options.aggregation !== 'region' || regions !== undefined) return;
-    let active = true;
-    getNeighbourhoods().then(({ results }) => { if (active) setRegions(results); })
-      .catch(() => { if (active) setRegions(null); });
-    return () => { active = false; };
-  }, [options.aggregation, regions]);
+  }, [query, neighbourhood]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !result || view !== 'Map') return;
-    if (options.aggregation === 'region') return regions ? drawRegions(map, result.points, regions, options, select) : undefined;
+    if (options.aggregation === 'region') return neighbourhood ? drawRegions(map, result.points, [neighbourhood], options, select) : undefined;
     return options.aggregation === 'heat' ? drawHeat(map, result.points, options) : drawPoints(map, result, options, select, setHovered);
-  }, [result, options, view, regions, select]);
+  }, [result, options, view, neighbourhood, select]);
 
   const hoveredPoint = view === 'Map' && options.hover && (options.aggregation === 'none' || options.aggregation === 'clusters') ? hovered : null;
   const point = selection?.kind === 'property' ? selection.point : selection ? null : hoveredPoint;
   const property = point ? renderProperty(point) : null;
 
   const load = (nextFilters = filters) => {
+    if (!neighbourhood) return;
     const map = mapRef.current;
     const bounds = map && view === 'Map' ? assessmentBounds(map) : query.bounds;
     setQuery({ bounds: bounds ?? query.bounds ?? '', filters: nextFilters });
@@ -335,13 +404,23 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
               <label className="block">Assessment class<select value={filters.class} onChange={event => setFilters(current => ({ ...current, class: event.target.value }))} className={inputClass}>
                 <option value="residential">Residential</option><option value="non-residential">Non-residential</option><option value="all">All classes</option>
               </select></label>
-              {(['neighbourhood', 'ward'] as const).map(key => <label key={key} className="block">{key === 'ward' ? 'Civic ward' : 'Neighbourhood'}
-                <input value={filters[key]} maxLength={80} onChange={event => setFilters(current => ({ ...current, [key]: event.target.value }))} className={inputClass} />
-              </label>)}
+              <label className="block">Neighbourhood
+                <select value={neighbourhood ? neighbourhoodKey(neighbourhood) : ''} className={inputClass}
+                  disabled={!regions?.length} onChange={event => {
+                    setView('Map');
+                    chooseNeighbourhood(regions?.find(region => neighbourhoodKey(region) === event.target.value) ?? null);
+                  }}>
+                  <option value="">Select on the map or choose here</option>
+                  {regions?.map(region => <option key={neighbourhoodKey(region)} value={neighbourhoodKey(region)}>{neighbourhoodName(region)}</option>)}
+                </select>
+              </label>
+              <label className="block">Civic ward
+                <input value={filters.ward} maxLength={80} onChange={event => setFilters(current => ({ ...current, ward: event.target.value }))} className={inputClass} />
+              </label>
               <div className="grid grid-cols-2 gap-2">{(['min_value', 'max_value'] as const).map(key => <label key={key}>{key === 'min_value' ? 'Min. value' : 'Max. value'}
                 <input type="number" min="0" max="999999999999" value={filters[key]} onChange={event => setFilters(current => ({ ...current, [key]: event.target.value }))} className={inputClass} />
               </label>)}</div>
-              <button className="rounded-md bg-indigo-700 px-3 py-2 font-semibold text-white">Apply filters</button>
+              <button disabled={!neighbourhood} className="rounded-md bg-indigo-700 px-3 py-2 font-semibold text-white disabled:opacity-50">Apply filters</button>
               <label className="block">Resize points by value<select value={options.resize} onChange={event => setOption('resize', event.target.value)} className={inputClass}><option value="none">None</option><option value="value">Assessed value</option></select></label>
               <label className="block">Style by value<select value={options.colourBy} onChange={event => setOption('colourBy', event.target.value)} className={inputClass}><option value="none">None</option><option value="value">Assessed value</option></select></label>
             </form>
@@ -379,7 +458,7 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
             <label className="mt-2 block text-xs">Region simplification level <span className="float-right">{options.simplify}</span><input className="w-full" type="range" min="0" max="5" step="0.5" value={options.simplify} onChange={event => setOption('simplify', Number(event.target.value))} /></label>
           </details>
           <button type="button" className="pb-3 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => {
-            setSelection(null); setFilters(emptyFilters); setOptions(defaults); setView('Map'); mapRef.current?.fitBounds(cityBounds); load(emptyFilters);
+            chooseNeighbourhood(null); setFilters(emptyFilters); setQuery({ bounds: null, filters: emptyFilters }); setOptions(defaults); setView('Map');
           }}>Reset settings</button>
         </aside>
 
@@ -410,8 +489,13 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
             </div>
             {view !== 'Map' && result && <div className="min-h-48 rounded-lg border border-slate-200 p-3 dark:border-slate-700"><AssessmentCharts view={view} result={result} /></div>}
             <div className="mt-2 flex flex-wrap items-start justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <p role="status">{error ? 'City assessments could not be updated. Adjust the map or try again.' : loading && result ? 'Updating assessment records…' : !result ? 'Loading assessment records…'
+              <p role="status">{!neighbourhood ? (regions === null ? 'Neighbourhood boundaries are unavailable.' : regions === undefined ? 'Loading neighbourhood boundaries…' : 'Select a neighbourhood to load its assessment records.')
+                : error ? 'City assessments could not be updated. Adjust the map or try again.' : loading && result ? 'Updating assessment records…' : !result ? 'Loading assessment records…'
                 : `${result.points.length.toLocaleString('en-CA')} records loaded${result.year ? ` · Assessment year ${result.year}` : ''}${result.limited ? ` · Limited to ${result.limit.toLocaleString('en-CA')} records. Refine filters or search a smaller area.` : ''}`}</p>
+              {regions === null && <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                onClick={() => { setRegions(undefined); setBoundaryAttempt(value => value + 1); }}>Retry boundaries</button>}
+              {neighbourhood && <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                onClick={() => chooseNeighbourhood(null)}>Clear neighbourhood</button>}
               {error && <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
                 onClick={() => setQuery(current => ({ ...current }))}>Retry</button>}
               {result && <a href={result.source_url} target="_blank" rel="noreferrer" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300">City of Edmonton dataset</a>}
@@ -423,7 +507,7 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
                 onClick={() => { setSelection(null); setHovered(null); }}>Clear selection</button>}
               {property}
             </section> : selection ? <AssessmentSelectionPreview selection={selection} clear={() => setSelection(null)} />
-              : preview ?? (view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">Hover over a property for a preview or select it to keep its details open.</p>)}
+              : preview ?? (view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">{neighbourhood ? 'Hover over a property for a preview or click to keep its details open.' : 'Select a neighbourhood or search for an address.'}</p>)}
           </MapDataPreview>
         </div>
       </div>
