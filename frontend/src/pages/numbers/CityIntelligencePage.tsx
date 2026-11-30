@@ -16,7 +16,6 @@ type ZoningSource = (typeof zoningFields)[number]['source'];
 type LookupSource = (typeof sources)[number];
 type Lookup = Partial<Record<LookupSource, CityResult | null>>;
 const currency = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 });
-const number = new Intl.NumberFormat('en-CA');
 const card = 'home-panel min-w-0';
 const fields: Record<string, string> = {
   neighbourhood: 'Neighbourhood', ward: 'Civic ward', account_number: 'Account number', suite: 'Suite',
@@ -50,7 +49,7 @@ function addressIdentity(address: string) {
 
 function valueText(field: string, value: NonNullable<CityRow[string]>) {
   const text = String(value).trim();
-  if (field === 'value') return Number.isFinite(Number(text)) ? `${formatted(value, true)} CAD` : text;
+  if (field === 'value') return Number.isFinite(Number(text)) ? `${currency.format(Number(text))} CAD` : text;
   if (field === 'garage') {
     if (/^(Y|YES|TRUE)$/i.test(text)) return 'Yes';
     if (/^(N|NO|FALSE)$/i.test(text)) return 'No';
@@ -131,15 +130,6 @@ function MapPropertyResults({ point }: { point: AssessmentPoint }) {
     <PropertySearchResults lookup={{ ...lookup, assessment: { source_url: 'https://data.edmonton.ca/d/q7d6-ambg', records: [row] } }} />
     {!lookup && <PendingPropertyFields labels={contextFieldLabels} />}
   </>;
-}
-
-function formatted(value: CityRow[string] | undefined, money = false) {
-  if (value == null || value === '' || !Number.isFinite(Number(value))) return 'Unavailable';
-  return money ? currency.format(Number(value)) : number.format(Number(value));
-}
-
-function SourceLink({ result }: { result: CityResult }) {
-  return <a className="mt-3 inline-block text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" href={result.source_url} target="_blank" rel="noreferrer">City of Edmonton dataset</a>;
 }
 
 function PropertySearchResults({ lookup }: { lookup: Lookup }) {
@@ -242,7 +232,7 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
             })}
           </dl>)}
         </div>}
-        {accounts.map(account => <AssessmentHistory key={account} scope="account" value={account} />)}
+        {accounts.map(account => <AssessmentHistory key={account} scope="account" value={account} showAvailable />)}
       </div>;
     })}
     {links.size > 0 && <details className="text-xs text-slate-500 dark:text-slate-400">
@@ -254,7 +244,6 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
 }
 
 export default function CityIntelligencePage() {
-  const [assessment, setAssessment] = useState<CityResult | null>();
   const [address, setAddress] = useState('');
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const searchRequest = useRef<AbortController | null>(null);
@@ -265,20 +254,6 @@ export default function CityIntelligencePage() {
     setLookup(null);
   }, []);
   useEffect(() => () => searchRequest.current?.abort(), []);
-  const [neighbourhoodQuery, setNeighbourhoodQuery] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    getCityData('assessment', 'summary')
-      .then(result => { if (active) setAssessment(result); })
-      .catch(() => { if (active) setAssessment(null); });
-    return () => { active = false; };
-  }, []);
-
-  const neighbourhoods = assessment?.neighbourhoods ?? [];
-  const visibleNeighbourhoods = neighbourhoods.filter(row =>
-    String(row.neighbourhood ?? '').toLocaleLowerCase('en-CA').includes(neighbourhoodQuery.trim().toLocaleLowerCase('en-CA')),
-  );
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-4 px-4 py-4 sm:px-6 lg:px-8">
@@ -323,35 +298,6 @@ export default function CityIntelligencePage() {
             ]} />}
           </section> : null} />
       </Suspense>
-      <section aria-labelledby="city-assessments-heading" className={`${card} space-y-2`}>
-        <h2 id="city-assessments-heading" className="home-section-title">Residential assessments</h2>
-        {assessment === undefined ? <p role="status">Loading assessments…</p> : !assessment ? <p className="text-sm text-slate-500">City assessment data is unavailable.</p> : <>
-          <p className="text-sm text-slate-500">{assessment.year ? `Assessment year ${assessment.year}` : 'The dataset does not identify the assessment year.'} Municipal assessments differ from sale prices.</p>
-          <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2 dark:bg-slate-800">
-            <div><dt className="text-xs">Assessment records</dt><dd className="text-base font-semibold">{formatted(assessment.totals?.records)}</dd></div>
-            <div><dt className="text-xs">Average assessed value</dt><dd className="text-base font-semibold">{formatted(assessment.totals?.average_assessment, true)}</dd></div>
-          </dl>
-          {!!neighbourhoods.length && <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <input type="search" aria-label="Filter neighbourhood assessments" placeholder="Find a neighbourhood"
-                value={neighbourhoodQuery} onChange={event => setNeighbourhoodQuery(event.target.value)}
-                className="min-h-9 rounded-md border border-slate-200 bg-transparent px-3 text-sm dark:border-slate-700" />
-              <p role="status" className="text-xs text-slate-500 dark:text-slate-400">
-                {number.format(visibleNeighbourhoods.length)} of {number.format(neighbourhoods.length)} neighbourhoods
-              </p>
-            </div>
-            {visibleNeighbourhoods.length ? <div role="region" tabIndex={0} aria-label="Residential assessments by neighbourhood"
-              className="max-h-96 overflow-auto rounded-lg border border-slate-200 dark:border-slate-700">
-              <table className="w-full text-left text-sm">
-                <caption className="sr-only">Residential assessment records and average values by neighbourhood</caption>
-                <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800"><tr><th scope="col" className="p-2">Neighbourhood</th><th scope="col" className="p-2 text-right">Records</th><th scope="col" className="p-2 text-right">Average assessment</th></tr></thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">{visibleNeighbourhoods.map(row => <tr key={String(row.neighbourhood)}><td className="p-2">{row.neighbourhood}</td><td className="p-2 text-right tabular-nums">{formatted(row.records)}</td><td className="p-2 text-right tabular-nums">{formatted(row.average_assessment, true)}</td></tr>)}</tbody>
-              </table>
-            </div> : <p className="text-sm text-slate-500">No matching neighbourhoods.</p>}
-          </>}
-          <SourceLink result={assessment} />
-        </>}
-      </section>
     </div>
   );
 }

@@ -238,7 +238,7 @@ function AssessmentSelectionPreview({ selection, clear }: { selection: Assessmen
         </div>;
       })}
     </dl>}
-    {point?.account_number && <AssessmentHistory scope="account" value={point.account_number} />}
+    {point?.account_number && <AssessmentHistory scope="account" value={point.account_number} showAvailable />}
   </section>;
 }
 
@@ -405,6 +405,8 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
   const point = selection?.kind === 'property' ? selection.point : selection ? null : hoveredPoint;
   const property = point ? renderProperty(point) : null;
   const showPropertyList = neighbourhood && result && !selection && !preview;
+  const mapLoadingLabel = regions === undefined ? 'Loading neighbourhood boundaries…'
+    : neighbourhood && loading ? (result ? 'Updating properties…' : `Loading properties in ${neighbourhoodName(neighbourhood)}…`) : null;
 
   const load = (nextFilters = filters) => {
     if (!neighbourhood) return;
@@ -503,11 +505,11 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
             <div hidden={view !== 'Map'}>
               <div className="relative isolate">
                 <div ref={container} role="region" aria-label="Interactive map of Edmonton assessments" className="relative z-0 h-[360px] overflow-hidden rounded-lg border border-slate-200 sm:h-[460px] dark:border-slate-700" />
-                {view === 'Map' && regions === undefined && <div role="status"
+                {view === 'Map' && mapLoadingLabel && <div role="status"
                   className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
                   <span className="mx-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                     <LoaderCircle aria-hidden="true" className="h-4 w-4 shrink-0 text-indigo-600 motion-safe:animate-spin dark:text-indigo-300" />
-                    Loading neighbourhood boundaries…
+                    {mapLoadingLabel}
                   </span>
                 </div>}
               </div>
@@ -519,8 +521,8 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
             </div>
             {view !== 'Map' && result && <div className="min-h-48 rounded-lg border border-slate-200 p-3 dark:border-slate-700"><AssessmentCharts view={view} result={result} /></div>}
             <div className="mt-2 flex flex-wrap items-start justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              {(view !== 'Map' || regions !== undefined) && (!result || loading || error) && <p role="status">{!neighbourhood ? (regions === null ? 'Neighbourhood boundaries are unavailable.' : regions === undefined ? 'Loading neighbourhood boundaries…' : 'Select a neighbourhood to load its assessment records.')
-                : error ? 'City assessments could not be updated. Adjust the map or try again.' : result ? 'Updating assessment records…' : 'Loading assessment records…'}</p>}
+              {(view !== 'Map' || !mapLoadingLabel) && (!result || loading || error) && <p role="status">{!neighbourhood ? (regions === null ? 'Neighbourhood boundaries are unavailable.' : regions === undefined ? 'Loading neighbourhood boundaries…' : 'Select a neighbourhood to load its assessment records.')
+                : error ? 'City assessments could not be updated. Adjust the map or try again.' : mapLoadingLabel ?? 'Move the map to load assessment records.'}</p>}
               {result?.limited && <p>Refine filters or zoom in to see assessments omitted from this view.</p>}
               {regions === null && <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
                 onClick={() => { setRegions(undefined); setBoundaryAttempt(value => value + 1); }}>Retry boundaries</button>}
@@ -537,7 +539,7 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
                 onClick={() => { setSelection(null); setHovered(null); }}>{neighbourhood && result ? 'Back to properties' : 'Clear selection'}</button>}
               {property}
             </section> : selection ? <AssessmentSelectionPreview selection={selection} clear={() => setSelection(null)} />
-              : preview ?? (!showPropertyList && view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">{neighbourhood ? 'Hover over a property for a preview or click to keep its details open.' : 'Select a neighbourhood or search for an address.'}</p>)}
+              : preview ?? (!showPropertyList && !mapLoadingLabel && view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">{neighbourhood ? 'Hover over a property for a preview or click to keep its details open.' : 'Select a neighbourhood or search for an address.'}</p>)}
             {showPropertyList && <NeighbourhoodPropertyList name={neighbourhoodName(neighbourhood)} points={result.points}
               choose={point => select({ kind: 'property', point })} />}
           </MapDataPreview>
