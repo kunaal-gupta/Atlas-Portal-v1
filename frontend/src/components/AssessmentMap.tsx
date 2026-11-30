@@ -2,7 +2,7 @@ import {
   ChartBar, ChartColumn, ChartLine, ChartNoAxesColumn, ChartNoAxesCombined, ChartPie, ChartScatter,
   Map as MapIcon, Table2, type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import L from 'leaflet';
 import Supercluster from 'supercluster';
 import {
@@ -10,6 +10,7 @@ import {
   type AssessmentMapResult, type AssessmentPoint, type CityNeighbourhood,
 } from '../api/cityData';
 import AssessmentCharts, { money, viewNames, type AssessmentView } from './AssessmentCharts';
+import MapDataPreview from './shared/MapDataPreview';
 import 'leaflet/dist/leaflet.css';
 
 const viewIcons: Record<AssessmentView, LucideIcon> = {
@@ -36,7 +37,7 @@ function assessmentBounds(map: L.Map) {
 
 const emptyFilters = { class: 'residential', neighbourhood: '', ward: '', min_value: '', max_value: '' };
 const defaults = {
-  aggregation: 'clusters', colour: '#e67824', colourBy: 'none', resize: 'none', opacity: 85, size: 10,
+  aggregation: 'none', colour: '#e67824', colourBy: 'none', resize: 'none', opacity: 85, size: 10,
   shape: 'filled', hover: true, singular: 'Record', plural: 'Records', title: 'address',
   details: ['value', 'neighbourhood', 'ward', 'assessment_class'], simplify: 1,
 };
@@ -87,7 +88,9 @@ function markerStyle(point: AssessmentPoint, options: typeof defaults, maximum: 
   return L.divIcon({ html: icon, iconSize: [size, size], className: '' });
 }
 
-function drawPoints(map: L.Map, result: AssessmentMapResult, options: typeof defaults) {
+type AssessmentSelection = { kind: 'property'; point: AssessmentPoint } | { kind: 'region'; name: string; count: number };
+
+function drawPoints(map: L.Map, result: AssessmentMapResult, options: typeof defaults, select: (selection: AssessmentSelection) => void) {
   const layer = L.layerGroup().addTo(map);
   const maximum = Math.max(1, ...result.points.map(point => Number(point.value) || 0));
   const index = new Supercluster<AssessmentPoint>({ radius: 52, maxZoom: 17 }).load(result.points.map(point => ({
@@ -112,7 +115,7 @@ function drawPoints(map: L.Map, result: AssessmentMapResult, options: typeof def
         const point = item.properties;
         const marker = L.marker([lat, lng], {
           icon: markerStyle(point, options, maximum), title: point.address || 'Property assessment',
-        }).bindPopup(pointContent(point, options));
+        }).on('click', () => select({ kind: 'property', point }));
         if (options.hover) marker.bindTooltip(pointContent(point, options), { direction: 'top' });
         marker.addTo(layer);
       }
@@ -151,7 +154,7 @@ function drawHeat(map: L.Map, points: AssessmentPoint[], options: typeof default
   return () => { map.off('move zoom resize', draw); canvas.remove(); };
 }
 
-function drawRegions(map: L.Map, points: AssessmentPoint[], regions: CityNeighbourhood[], options: typeof defaults) {
+function drawRegions(map: L.Map, points: AssessmentPoint[], regions: CityNeighbourhood[], options: typeof defaults, select: (selection: AssessmentSelection) => void) {
   const counts = new Map<string, number>();
   for (const point of points) {
     if (!point.neighbourhood) continue;
@@ -179,7 +182,7 @@ function drawRegions(map: L.Map, points: AssessmentPoint[], regions: CityNeighbo
     }),
     onEachFeature: (feature, path) => {
       const label = countLabel(feature.properties.count, options);
-      path.bindPopup(content(feature.properties.name, [label]));
+      path.on('click', () => select({ kind: 'region', name: feature.properties.name, count: feature.properties.count }));
       if (options.hover) path.bindTooltip(content(feature.properties.name, [label]), { sticky: true });
     },
   };
@@ -187,9 +190,32 @@ function drawRegions(map: L.Map, points: AssessmentPoint[], regions: CityNeighbo
   return () => { layer.remove(); };
 }
 
-export default function AssessmentMap() {
+function AssessmentSelectionPreview({ selection, clear }: { selection: AssessmentSelection; clear: () => void }) {
+  const point = selection.kind === 'property' ? selection.point : null;
+  const title = selection.kind === 'region' ? selection.name : selection.point.address || 'Property assessment';
+  return <section aria-label="Selected assessment" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
+    <div className="flex items-start justify-between gap-2">
+      <h4 className="break-words font-semibold">{title}</h4>
+      <button type="button" className="text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" onClick={clear}>Clear</button>
+    </div>
+    {selection.kind === 'region' && <p className="text-sm text-slate-600 dark:text-slate-300">{selection.count.toLocaleString('en-CA')} assessment records loaded in this neighbourhood.</p>}
+    {point && <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-700">
+      {Object.entries(detailLabels).map(([field, label]) => {
+        const value = point[field as keyof typeof detailLabels];
+        if (value == null || value === '') return null;
+        return <div key={field} className="flex items-baseline justify-between gap-3 py-1.5">
+          <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+          <dd className="break-words text-right font-medium">{field === 'value' ? money.format(Number(value)) : value}</dd>
+        </div>;
+      })}
+    </dl>}
+  </section>;
+}
+
+export default function AssessmentMap({ preview }: { preview: ReactNode }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const [selection, setSelection] = useState<AssessmentSelection | null>(null);
   const [view, setView] = useState<AssessmentView>('Map');
   const [filters, setFilters] = useState(emptyFilters);
   const [query, setQuery] = useState<{ bounds: string | null; filters: typeof emptyFilters }>({ bounds: null, filters: emptyFilters });
@@ -265,8 +291,8 @@ export default function AssessmentMap() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !result || view !== 'Map') return;
-    if (options.aggregation === 'region') return regions ? drawRegions(map, result.points, regions, options) : undefined;
-    return options.aggregation === 'heat' ? drawHeat(map, result.points, options) : drawPoints(map, result, options);
+    if (options.aggregation === 'region') return regions ? drawRegions(map, result.points, regions, options, setSelection) : undefined;
+    return options.aggregation === 'heat' ? drawHeat(map, result.points, options) : drawPoints(map, result, options, setSelection);
   }, [result, options, view, regions]);
 
   const load = (nextFilters = filters) => {
@@ -331,42 +357,49 @@ export default function AssessmentMap() {
             <label className="mt-2 block text-xs">Region simplification level <span className="float-right">{options.simplify}</span><input className="w-full" type="range" min="0" max="5" step="0.5" value={options.simplify} onChange={event => setOption('simplify', Number(event.target.value))} /></label>
           </details>
           <button type="button" className="pb-3 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => {
-            setFilters(emptyFilters); setOptions(defaults); setView('Map'); mapRef.current?.fitBounds(cityBounds); load(emptyFilters);
+            setSelection(null); setFilters(emptyFilters); setOptions(defaults); setView('Map'); mapRef.current?.fitBounds(cityBounds); load(emptyFilters);
           }}>Reset settings</button>
         </aside>
 
-        <div className="min-w-0">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <div role="group" aria-label="Visualization" className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 p-1 dark:border-slate-700">
-                {viewNames.map(name => {
-                  const Icon = viewIcons[name];
-                  return <button key={name} type="button" title={name} aria-label={name} aria-pressed={view === name}
-                    onClick={() => setView(name)}
-                    className="inline-grid h-11 w-11 place-items-center rounded-lg text-slate-600 transition-colors hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 aria-pressed:bg-indigo-100 aria-pressed:text-indigo-800 dark:text-slate-300 dark:hover:bg-indigo-950 dark:hover:text-indigo-200 dark:aria-pressed:bg-indigo-950 dark:aria-pressed:text-indigo-200">
-                    <Icon aria-hidden="true" className="h-5 w-5" />
-                  </button>;
-                })}
+        <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="min-w-0">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div role="group" aria-label="Visualization" className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 p-1 dark:border-slate-700">
+                  {viewNames.map(name => {
+                    const Icon = viewIcons[name];
+                    return <button key={name} type="button" title={name} aria-label={name} aria-pressed={view === name}
+                      onClick={() => setView(name)}
+                      className="inline-grid h-11 w-11 place-items-center rounded-lg text-slate-600 transition-colors hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 aria-pressed:bg-indigo-100 aria-pressed:text-indigo-800 dark:text-slate-300 dark:hover:bg-indigo-950 dark:hover:text-indigo-200 dark:aria-pressed:bg-indigo-950 dark:aria-pressed:text-indigo-200">
+                      <Icon aria-hidden="true" className="h-5 w-5" />
+                    </button>;
+                  })}
+                </div>
+                <span className="text-sm font-semibold text-slate-600 dark:text-slate-300">{view}</span>
               </div>
-              <span className="text-sm font-semibold text-slate-600 dark:text-slate-300">{view}</span>
+            </div>
+            <div hidden={view !== 'Map'}>
+              <div ref={container} role="region" aria-label="Interactive map of Edmonton assessments" className="relative z-0 h-[360px] overflow-hidden rounded-lg border border-slate-200 sm:h-[460px] dark:border-slate-700" />
+              {options.aggregation === 'region' && <p className="mt-1 text-xs text-slate-500">
+                {regions === null ? 'Neighbourhood boundaries are unavailable.' : regions === undefined ? 'Loading neighbourhood boundaries…' : 'Region shading shows the number of loaded records.'}
+              </p>}
+              {options.aggregation === 'heat' && <p className="mt-1 text-xs text-slate-500">Stronger shading marks areas with more loaded records.</p>}
+              {['none', 'clusters'].includes(options.aggregation) && options.colourBy === 'value' && <p className="mt-1 text-xs text-slate-500">Value colors from low to high: teal, orange, plum.</p>}
+            </div>
+            {view !== 'Map' && result && <div className="min-h-48 rounded-lg border border-slate-200 p-3 dark:border-slate-700"><AssessmentCharts view={view} result={result} /></div>}
+            <div className="mt-2 flex flex-wrap items-start justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <p role="status">{error ? 'City assessments could not be updated. Adjust the map or try again.' : loading && result ? 'Updating assessment records…' : !result ? 'Loading assessment records…'
+                : `${result.points.length.toLocaleString('en-CA')} records loaded${result.year ? ` · Assessment year ${result.year}` : ''}${result.limited ? ` · Limited to ${result.limit.toLocaleString('en-CA')} records. Refine filters or search a smaller area.` : ''}`}</p>
+              {error && <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                onClick={() => setQuery(current => ({ ...current }))}>Retry</button>}
+              {result && <a href={result.source_url} target="_blank" rel="noreferrer" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300">City of Edmonton dataset</a>}
             </div>
           </div>
-          <div hidden={view !== 'Map'}>
-            <div ref={container} role="region" aria-label="Interactive map of Edmonton assessments" className="relative z-0 h-[360px] overflow-hidden rounded-lg border border-slate-200 sm:h-[460px] dark:border-slate-700" />
-            {options.aggregation === 'region' && <p className="mt-1 text-xs text-slate-500">
-              {regions === null ? 'Neighbourhood boundaries are unavailable.' : regions === undefined ? 'Loading neighbourhood boundaries…' : 'Region shading shows the number of loaded records.'}
-            </p>}
-            {options.aggregation === 'heat' && <p className="mt-1 text-xs text-slate-500">Stronger shading marks areas with more loaded records.</p>}
-            {['none', 'clusters'].includes(options.aggregation) && options.colourBy === 'value' && <p className="mt-1 text-xs text-slate-500">Value colors from low to high: teal, orange, plum.</p>}
-          </div>
-          {view !== 'Map' && result && <div className="min-h-48 rounded-lg border border-slate-200 p-3 dark:border-slate-700"><AssessmentCharts view={view} result={result} /></div>}
-          <div className="mt-2 flex flex-wrap items-start justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <p role="status">{error ? 'City assessments could not be updated. Adjust the map or try again.' : loading && result ? 'Updating assessment records…' : !result ? 'Loading assessment records…'
-              : `${result.points.length.toLocaleString('en-CA')} records loaded${result.year ? ` · Assessment year ${result.year}` : ''}${result.limited ? ` · Limited to ${result.limit.toLocaleString('en-CA')} records. Refine filters or search a smaller area.` : ''}`}</p>
-            {error && <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
-              onClick={() => setQuery(current => ({ ...current }))}>Retry</button>}
-            {result && <a href={result.source_url} target="_blank" rel="noreferrer" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300">City of Edmonton dataset</a>}
-          </div>
+          <MapDataPreview title="Assessment preview">
+            {selection ? <AssessmentSelectionPreview selection={selection} clear={() => setSelection(null)} />
+              : view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">Select an assessment or neighbourhood on the map to see its details.</p>}
+            {preview}
+          </MapDataPreview>
         </div>
       </div>
     </section>
