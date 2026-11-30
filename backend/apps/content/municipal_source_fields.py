@@ -1,0 +1,53 @@
+"""Convert City source values for the typed municipal columns."""
+
+from decimal import Decimal, InvalidOperation
+from functools import lru_cache
+from math import isfinite
+from zoneinfo import ZoneInfo
+
+from django.db import models
+from django.utils.dateparse import parse_datetime
+
+EDMONTON = ZoneInfo("America/Edmonton")
+SOURCE_ALIASES = {"neighbourhood_numberr": "neighbourhood_number"}
+
+
+@lru_cache(maxsize=None)
+def source_fields(model):
+    from .models import MunicipalRecord
+
+    common = {field.name for field in MunicipalRecord._meta.fields}
+    return tuple(field for field in model._meta.local_fields if field.name not in common)
+
+
+def source_values(raw, fields):
+    return {field.name: convert_source_value(
+        field, raw.get(field.name.removeprefix("city_"), raw.get(SOURCE_ALIASES.get(field.name, ""))),
+    ) for field in fields}
+
+
+def convert_source_value(field, value):
+    if value is None or value == "":
+        return None
+    try:
+        if isinstance(field, models.BigIntegerField):
+            number = Decimal(str(value))
+            if number.is_finite() and -(2**63) <= number < 2**63 and number == number.to_integral_value():
+                return int(number)
+        elif isinstance(field, models.FloatField):
+            number = float(value)
+            if isfinite(number):
+                return number
+        elif isinstance(field, models.DateTimeField):
+            timestamp = parse_datetime(value)
+            if timestamp is not None:
+                return timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=EDMONTON)
+        elif isinstance(field, models.BooleanField):
+            return {"true": True, "false": False, "y": True, "n": False, "1": True, "0": False}.get(str(value).lower())
+        elif isinstance(field, models.TextField):
+            return value if isinstance(value, str) else None
+        elif isinstance(field, models.JSONField):
+            return value
+    except (InvalidOperation, ValueError, TypeError, OverflowError):
+        return None
+    return None

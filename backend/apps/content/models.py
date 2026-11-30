@@ -343,51 +343,233 @@ class MunicipalRecord(models.Model):
 
 
 class CityBoundary(MunicipalRecord):
-    pass
+    name = models.TextField(null=True)
+    neighbourhood_number = models.BigIntegerField(null=True)
+    descriptive_name = models.TextField(null=True)
+    description = models.TextField(null=True)
+    effective_start_date = models.DateTimeField(null=True)
+    effective_end_date = models.DateTimeField(null=True)
+    civic_ward_name = models.TextField(null=True)
+    district = models.TextField(null=True)
+    geometry_multipolygon = models.JSONField(null=True)
+
+    class Meta(MunicipalRecord.Meta):
+        db_table = "Neighbourhood boundaries"
 
 
 class CityParcel(MunicipalRecord):
-    pass
+    sub_address = models.TextField(null=True)
+    house_number = models.BigIntegerField(null=True)
+    street_name = models.TextField(null=True)
+    city_status = models.TextField(null=True)
+    latitude = models.FloatField(null=True)
+    longitude = models.FloatField(null=True)
+    location = models.TextField(null=True)
+    object_type = models.TextField(null=True)
+    record_id = models.BigIntegerField(null=True)
+    geometry_point = models.TextField(null=True)
+    neighbourhood_number = models.BigIntegerField(null=True)
+    neighbourhood_name = models.TextField(null=True)
+
+    class Meta(MunicipalRecord.Meta):
+        db_table = "Parcel Addresses"
 
 
 class CityBuilding(MunicipalRecord):
-    pass
+    row_id = models.TextField(null=True)
+    issue_date = models.DateTimeField(null=True)
+    permit_number = models.TextField(null=True)
+    permit_date = models.DateTimeField(null=True)
+    year = models.BigIntegerField(null=True)
+    month_number = models.BigIntegerField(null=True)
+    job_category = models.TextField(null=True)
+    job_description = models.TextField(null=True)
+    building_type = models.TextField(null=True)
+    work_type = models.TextField(null=True)
+    construction_value = models.FloatField(null=True)
+    floor_area = models.FloatField(null=True)
+    units_added = models.BigIntegerField(null=True)
+    city_address = models.TextField(null=True)
+    legal_description = models.TextField(null=True)
+    zoning = models.TextField(null=True)
+    neighbourhood_numberr = models.TextField(null=True)
+    city_neighbourhood = models.TextField(null=True)
+    bia = models.TextField(null=True)
+    count = models.BigIntegerField(null=True)
+    latitude = models.FloatField(null=True)
+    longitude = models.FloatField(null=True)
+    location = models.JSONField(null=True)
+    geometry_point = models.JSONField(null=True)
+    occupancy_granted_date = models.TextField(null=True)
+
+    class Meta(MunicipalRecord.Meta):
+        db_table = "Building Permits"
 
 
 class CityDevelopment(MunicipalRecord):
-    pass
+    city_file_number = models.TextField(null=True)
+    permit_type = models.TextField(null=True)
+    permit_class = models.TextField(null=True)
+    permit_date = models.DateTimeField(null=True)
+    city_status = models.TextField(null=True)
+    description_of_development = models.TextField(null=True)
+    city_address = models.TextField(null=True)
+    legal_description = models.TextField(null=True)
+    neighbourhood_id = models.TextField(null=True)
+    city_neighbourhood = models.TextField(null=True)
+    neighbourhood_classification = models.TextField(null=True)
+    ward = models.TextField(null=True)
+    bia = models.TextField(null=True)
+    zoning = models.TextField(null=True)
+    land_parcel_count = models.BigIntegerField(null=True)
+    latitude = models.FloatField(null=True)
+    longitude = models.FloatField(null=True)
+    location = models.JSONField(null=True)
+    geometry_point = models.JSONField(null=True)
+
+    class Meta(MunicipalRecord.Meta):
+        db_table = "Development Permits"
 
 
 class CityZoning(MunicipalRecord):
-    pass
+    city_id = models.BigIntegerField(null=True)
+    zoning = models.TextField(null=True)
+    description = models.TextField(null=True)
+    agreement_no = models.TextField(null=True)
+    dc2_sub_area = models.TextField(null=True)
+    date_ext = models.DateTimeField(null=True)
+    url = models.TextField(null=True)
+    geometry_multipolygon = models.JSONField(null=True)
+
+    class Meta(MunicipalRecord.Meta):
+        db_table = "Zoning Bylaws"
 
 
 class CityOverlay(MunicipalRecord):
-    pass
+    objectid = models.BigIntegerField(null=True)
+    overlay_code = models.TextField(null=True)
+    overlay_descr = models.TextField(null=True)
+    bylaw_no = models.TextField(null=True)
+    special_area = models.BooleanField(null=True)
+    geometry_multipolygon = models.JSONField(null=True)
+
+    class Meta(MunicipalRecord.Meta):
+        db_table = "Zoning Overlays"
 
 
 class CitySuite(MunicipalRecord):
-    pass
+    job_number = models.TextField(null=True)
+    permit_issued_date = models.DateTimeField(null=True)
+    permit_type = models.TextField(null=True)
+    permit_description = models.TextField(null=True)
+    statscan_building_type = models.TextField(null=True)
+    statscan_dwelling_units = models.BigIntegerField(null=True)
+    city_address = models.TextField(null=True)
+    city_neighbourhood = models.TextField(null=True)
+    neighbourhood_number = models.BigIntegerField(null=True)
+    zoning = models.TextField(null=True)
+    longitude = models.FloatField(null=True)
+    latitude = models.FloatField(null=True)
+    location = models.JSONField(null=True)
+
+    class Meta(MunicipalRecord.Meta):
+        db_table = "Secondary Suites"
 
 
 class CityHistoric(MunicipalRecord):
-    pass
+
+    class Meta(MunicipalRecord.Meta):
+        db_table = "Historic Resources"
 
 
 class CityAssessment(MunicipalRecord):
-    pass
+    account_number = models.TextField(null=True)
+    suite = models.TextField(null=True)
+    house_number = models.TextField(null=True)
+    street_name = models.TextField(null=True)
+    neighbourhood_id = models.BigIntegerField(null=True)
+    city_neighbourhood = models.TextField(null=True)
+    ward = models.TextField(null=True)
+    assessed_value = models.FloatField(null=True)
+    tax_class = models.TextField(null=True)
+    garage = models.TextField(null=True)
+    mill_class_1 = models.TextField(null=True)
+    mill_class_2 = models.TextField(null=True)
+    mill_class_3 = models.TextField(null=True)
+    tax_class_pct_1 = models.FloatField(null=True)
+    tax_class_pct_2 = models.FloatField(null=True)
+    tax_class_pct_3 = models.FloatField(null=True)
+    latitude = models.FloatField(null=True)
+    longitude = models.FloatField(null=True)
+    point_location = models.JSONField(null=True)
+
+    class Meta(MunicipalRecord.Meta):
+        db_table = "Property Assessments"
 
 
 class CityProperty(MunicipalRecord):
-    pass
+    account_number = models.TextField(null=True)
+    suite = models.TextField(null=True)
+    house_number = models.TextField(null=True)
+    street_name = models.TextField(null=True)
+    legal_description = models.TextField(null=True)
+    zoning = models.TextField(null=True)
+    lot_size = models.FloatField(null=True)
+    total_gross_area = models.TextField(null=True)
+    year_built = models.BigIntegerField(null=True)
+    garage = models.BooleanField(null=True)
+    neighbourhood_id = models.BigIntegerField(null=True)
+    city_neighbourhood = models.TextField(null=True)
+    ward = models.TextField(null=True)
+    latitude = models.FloatField(null=True)
+    longitude = models.FloatField(null=True)
+    point_location = models.JSONField(null=True)
+
+    class Meta(MunicipalRecord.Meta):
+        db_table = "Property Information"
 
 
 class CityRenewal(MunicipalRecord):
-    pass
+    city_neighbourhood = models.TextField(null=True)
+    type = models.TextField(null=True)
+    construction_year_start = models.TextField(null=True)
+    construction_year_end = models.TextField(null=True)
+    city_geometry = models.JSONField(null=True)
+
+    class Meta(MunicipalRecord.Meta):
+        db_table = "Neighbourhood & Alley Renewal"
 
 
 class CityRequest(MunicipalRecord):
-    pass
+    row_id = models.TextField(null=True)
+    date_closed = models.DateTimeField(null=True)
+    date_created = models.DateTimeField(null=True)
+    year = models.BigIntegerField(null=True)
+    month_number = models.BigIntegerField(null=True)
+    month = models.TextField(null=True)
+    request_status = models.TextField(null=True)
+    status_detail = models.TextField(null=True)
+    service_category = models.TextField(null=True)
+    service_description = models.TextField(null=True)
+    interaction_channel = models.TextField(null=True)
+    service_area = models.TextField(null=True)
+    referral_type = models.TextField(null=True)
+    neighbourhood_id = models.BigIntegerField(null=True)
+    city_neighbourhood = models.TextField(null=True)
+    ward = models.TextField(null=True)
+    service_category_service_area = models.TextField(null=True)
+    service_area_service_category = models.TextField(null=True)
+    service_area_service_description = models.TextField(null=True)
+    nbhd_latitude = models.FloatField(null=True)
+    nbhd_longitude = models.FloatField(null=True)
+    nbhd_location = models.JSONField(null=True)
+    ward_latitude = models.FloatField(null=True)
+    ward_longitude = models.FloatField(null=True)
+    ward_location = models.JSONField(null=True)
+    count = models.BigIntegerField(null=True)
+
+    class Meta(MunicipalRecord.Meta):
+        db_table = "311 Requests"
 
 
 class MunicipalImportRun(models.Model):
