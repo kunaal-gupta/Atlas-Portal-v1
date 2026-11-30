@@ -1,6 +1,6 @@
 import {
   ChartBar, ChartColumn, ChartLine, ChartNoAxesColumn, ChartNoAxesCombined, ChartPie, ChartScatter,
-  Map as MapIcon, Table2, type LucideIcon,
+  LoaderCircle, Map as MapIcon, Table2, type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import L from 'leaflet';
@@ -480,18 +480,27 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
               </div>
             </div>
             <div hidden={view !== 'Map'}>
-              <div ref={container} role="region" aria-label="Interactive map of Edmonton assessments" className="relative z-0 h-[360px] overflow-hidden rounded-lg border border-slate-200 sm:h-[460px] dark:border-slate-700" />
-              {options.aggregation === 'region' && <p className="mt-1 text-xs text-slate-500">
-                {regions === null ? 'Neighbourhood boundaries are unavailable.' : regions === undefined ? 'Loading neighbourhood boundaries…' : 'Region shading shows the number of loaded records.'}
+              <div className="relative isolate">
+                <div ref={container} role="region" aria-label="Interactive map of Edmonton assessments" className="relative z-0 h-[360px] overflow-hidden rounded-lg border border-slate-200 sm:h-[460px] dark:border-slate-700" />
+                {view === 'Map' && regions === undefined && <div role="status"
+                  className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+                  <span className="mx-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                    <LoaderCircle aria-hidden="true" className="h-4 w-4 shrink-0 text-indigo-600 motion-safe:animate-spin dark:text-indigo-300" />
+                    Loading neighbourhood boundaries…
+                  </span>
+                </div>}
+              </div>
+              {options.aggregation === 'region' && regions && <p className="mt-1 text-xs text-slate-500">
+                Region shading shows the number of loaded records.
               </p>}
               {options.aggregation === 'heat' && <p className="mt-1 text-xs text-slate-500">Stronger shading marks areas with more loaded records.</p>}
               {['none', 'clusters'].includes(options.aggregation) && options.colourBy === 'value' && <p className="mt-1 text-xs text-slate-500">Value colors from low to high: teal, orange, plum.</p>}
             </div>
             {view !== 'Map' && result && <div className="min-h-48 rounded-lg border border-slate-200 p-3 dark:border-slate-700"><AssessmentCharts view={view} result={result} /></div>}
             <div className="mt-2 flex flex-wrap items-start justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <p role="status">{!neighbourhood ? (regions === null ? 'Neighbourhood boundaries are unavailable.' : regions === undefined ? 'Loading neighbourhood boundaries…' : 'Select a neighbourhood to load its assessment records.')
+              {(view !== 'Map' || regions !== undefined) && <p role="status">{!neighbourhood ? (regions === null ? 'Neighbourhood boundaries are unavailable.' : regions === undefined ? 'Loading neighbourhood boundaries…' : 'Select a neighbourhood to load its assessment records.')
                 : error ? 'City assessments could not be updated. Adjust the map or try again.' : loading && result ? 'Updating assessment records…' : !result ? 'Loading assessment records…'
-                : `${result.points.length.toLocaleString('en-CA')} records loaded${result.year ? ` · Assessment year ${result.year}` : ''}${result.limited ? ` · Limited to ${result.limit.toLocaleString('en-CA')} records. Refine filters or search a smaller area.` : ''}`}</p>
+                : `${result.points.length.toLocaleString('en-CA')} records loaded${result.year ? ` · Assessment year ${result.year}` : ''}${result.limited ? ` · Limited to ${result.limit.toLocaleString('en-CA')} records. Refine filters or search a smaller area.` : ''}`}</p>}
               {regions === null && <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
                 onClick={() => { setRegions(undefined); setBoundaryAttempt(value => value + 1); }}>Retry boundaries</button>}
               {neighbourhood && <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
