@@ -112,13 +112,16 @@ function permitFieldLabel(id: string) {
   return fieldLabels[id] ?? id.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
 }
 
-function PermitFacts({ facts }: { facts: { id: string; value: string }[] }) {
-  return <dl className="grid min-w-0 gap-3 sm:grid-cols-2">
-    {facts.map(({ id, value }) => <div key={id} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 dark:border-slate-700 dark:bg-slate-800/60">
-      <dt className="text-xs font-medium text-slate-600 dark:text-slate-400">{permitFieldLabel(id)}</dt>
-      <dd className="mt-1 whitespace-pre-wrap text-sm font-semibold [overflow-wrap:anywhere]">{value}</dd>
-    </div>)}
-  </dl>;
+function RecordFacts({ facts }: { facts: { id: string; value: string }[] }) {
+  return <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+    {facts.map(({ id, value }) => <li key={id} className="flex min-w-0 items-start gap-3 py-2.5 text-sm">
+      <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400 dark:bg-slate-500" />
+      <div className="grid min-w-0 flex-1 gap-0.5 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)] sm:gap-4">
+        <span className="text-slate-600 dark:text-slate-400">{permitFieldLabel(id)}</span>
+        <span className="whitespace-pre-wrap font-medium [overflow-wrap:anywhere]">{value}</span>
+      </div>
+    </li>)}
+  </ul>;
 }
 
 export type NeighbourhoodRecordKind = NeighbourhoodPermit | 'historic' | 'renewal';
@@ -195,10 +198,10 @@ export function NeighbourhoodRecordDialog({ kind, id, close }: { kind: Neighbour
             <h4 className="mb-1.5 text-sm font-semibold">{permitFieldLabel(field)}</h4>
             <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700 [overflow-wrap:anywhere] dark:text-slate-300">{value}</p>
           </section>)}
-          {summary.length > 0 && <PermitFacts facts={summary} />}
+          {summary.length > 0 && <RecordFacts facts={summary} />}
           <section className="border-t border-slate-200 pt-4 dark:border-slate-700">
             <h4 className="mb-2 text-sm font-semibold">Record details</h4>
-            <PermitFacts facts={[{ id: 'record_id', value: String(result.record.id) }, ...details]} />
+            <RecordFacts facts={[{ id: 'record_id', value: String(result.record.id) }, ...details]} />
           </section>
         </>}
     </div>
