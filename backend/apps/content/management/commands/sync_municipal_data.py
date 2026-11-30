@@ -1,9 +1,8 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db.models import OuterRef, Subquery
 
-from ...city_data import CityDataError
 from ...models import MunicipalImportRun, MunicipalSnapshot
-from ...municipal_import import import_dataset
+from ...municipal_import import import_dataset, import_error_detail
 from ...municipal_sources import DATASETS
 
 
@@ -36,6 +35,6 @@ class Command(BaseCommand):
                     self.stdout.write(f"{key}: {result[0]:,} rows copied, {result[1]:,} mappable")
             except Exception as error:
                 failed.append(key)
-                self.stderr.write(f"{key}: {error if isinstance(error, CityDataError) else type(error).__name__}")
+                self.stderr.write(f"{key}: {import_error_detail(error)}")
         if failed:
             raise CommandError(f"Could not refresh: {', '.join(failed)}. Previous copies remain available.")

@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.db import connection
+from django.db import OperationalError, connection
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -107,6 +107,38 @@ class PropertyIntelligenceTests(TestCase):
             records = DATASETS[key].source_table.objects
             self.assertEqual(records.count(), 2)
             self.assertEqual(list(records.values_list(field, flat=True)), [expected, expected])
+
+    @patch("apps.content.municipal_import.sleep")
+    @patch("apps.content.municipal_import.PAGE_SIZE", 1)
+    @patch("apps.content.municipal_import.metadata_for", return_value={"columns": [], "rowsUpdatedAt": 100})
+    @patch("apps.content.municipal_import.rows")
+    def test_sqlite_write_lock_retries_and_preserves_committed_pages(self, rows, metadata, sleep):
+        table = DATASETS["parcels"].source_table
+        create = table.objects.bulk_create
+        data = [{":id": "first", "house_number": "10"}, {":id": "second", "house_number": "20"}]
+        rows.side_effect = [[{"total": "2"}], data[:1], data[1:]]
+
+        def locked_write(records, **options):
+            result = create(records, **options)
+            if records[0].house_number == 20:
+                raise OperationalError("database is locked")
+            return result
+
+        with patch.object(table.objects, "bulk_create", side_effect=locked_write) as writes:
+            with self.assertRaisesMessage(OperationalError, "database is locked"):
+                import_dataset("parcels", force=True)
+            self.assertEqual(writes.call_count, 5)
+        self.assertEqual(list(table.objects.values_list("house_number", flat=True)), [10])
+        snapshot = MunicipalSnapshot.objects.get(dataset="parcels")
+        self.assertEqual(snapshot.checkpoint["rows"], 1)
+        self.assertIsNone(snapshot.import_token)
+        run = MunicipalImportRun.objects.get(dataset="parcels")
+        self.assertEqual((run.status, run.rows), ("Failed", 1))
+        self.assertIn("database is locked", run.message)
+        rows.side_effect = [[{"total": "2"}], data[1:]]
+        self.assertEqual(import_dataset("parcels", force=True), (2, 0))
+        self.assertEqual(rows.call_args.kwargs["$offset"], 1)
+        self.assertCountEqual(table.objects.values_list("house_number", flat=True), [10, 20])
 
     def seed(self, key, **fields):
         generation = uuid4()
