@@ -45,10 +45,10 @@ export type AssessmentMapResult = {
   source_url: string;
 };
 
-export function getAssessmentMap(bounds: string, filters: Record<string, string>) {
+export function getAssessmentMap(bounds: string, filters: Record<string, string>, signal?: AbortSignal) {
   const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== ''));
   if (bounds) query.set('bounds', bounds);
-  return getJson<AssessmentMapResult>(`/api/city-data/assessment/map/?${query}`);
+  return getJson<AssessmentMapResult>(`/api/city-data/assessment/map/?${query}`, signal);
 }
 
 export type CityNeighbourhood = {
