@@ -12,82 +12,52 @@ const axisCurrency = new Intl.NumberFormat('en-CA', {
 function AssessmentTimeline({ years }: {
   years: { assessment_year: number; assessed_value: number }[];
 }) {
-  const [activeIndex, setActiveIndex] = useState(years.length - 1);
-  const active = years[activeIndex] ?? years[years.length - 1];
-  const byYear = new Map<number, typeof years>();
-  for (const row of years) {
-    const records = byYear.get(row.assessment_year) ?? [];
-    records.push(row);
-    byYear.set(row.assessment_year, records);
-  }
-
-  const firstYear = years[0].assessment_year;
-  const lastYear = years[years.length - 1].assessment_year;
+  const labels = [...new Set(years.map(row => row.assessment_year))];
+  const firstYear = labels[0];
+  const lastYear = labels[labels.length - 1];
   const average = years.reduce((sum, row) => sum + row.assessed_value, 0) / years.length;
   const minimum = Math.min(0, ...years.map(row => row.assessed_value));
   const maximum = Math.max(minimum + 1, ...years.map(row => row.assessed_value));
-  const left = 80;
-  const yearWidth = 96;
-  const width = Math.max(390, left * 2 + (lastYear - firstYear) * yearWidth);
-  const right = width - left;
-  const top = 34 + 16 * Math.max(...Array.from(byYear.values(), records => records.length));
-  const bottom = top + 126;
-  const x = (year: number) => firstYear === lastYear ? width / 2 :
+  const left = 67;
+  const right = 384;
+  const top = 30;
+  const bottom = 166;
+  const x = (year: number) => firstYear === lastYear ? (left + right) / 2 :
     left + (year - firstYear) / (lastYear - firstYear) * (right - left);
   const y = (value: number) => bottom - (value - minimum) / (maximum - minimum) * (bottom - top);
+  const midpoint = labels[Math.floor((labels.length - 1) / 2)];
+  const ticks = firstYear === lastYear ? [firstYear] : [firstYear, lastYear];
+  if (x(midpoint) - left >= 36 && right - x(midpoint) >= 36) ticks.splice(1, 0, midpoint);
 
-  return <div className="space-y-2">
-    <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/70">
-      <div aria-live="polite">
-        <dt className="text-xs text-slate-600 dark:text-slate-400">{active.assessment_year} assessed value</dt>
-        <dd className="text-sm font-semibold tabular-nums">{currency.format(active.assessed_value)}</dd>
-      </div>
-      <div>
-        <dt className="text-xs text-slate-600 dark:text-slate-400">Average assessed value</dt>
-        <dd className="text-sm font-semibold tabular-nums">{currency.format(average)}</dd>
-      </div>
-    </dl>
-    <div role="region" aria-label="Interactive assessment timeline" tabIndex={0} className="overflow-x-auto rounded-md">
-      <svg role="group" aria-label="Assessment timeline with year on the horizontal axis and assessed value in CAD on the vertical axis"
-        viewBox={`0 0 ${width} ${bottom + 44}`} style={{ minWidth: width }} className="block w-full text-slate-600 dark:text-slate-400">
-        <text x="12" y="16" fill="currentColor" fontSize="12">Assessed value (CAD)</text>
-        {[maximum, (maximum + minimum) / 2, minimum].map(value => <g key={value}>
-          <line x1={left} x2={right} y1={y(value)} y2={y(value)} stroke="currentColor" opacity=".25" />
-          <text x={left - 8} y={y(value) + 4} textAnchor="end" fill="currentColor" fontSize="12">{axisCurrency.format(value)}</text>
-        </g>)}
-        <line x1={left} x2={left} y1={top} y2={bottom} stroke="currentColor" opacity=".4" />
-        {[...byYear].map(([year, records]) => <g key={year}>
-          {records.map((row, index) => <text key={row.assessed_value} x={x(year)} y={32 + index * 16}
-            textAnchor="middle" fill="currentColor" fontSize="11"
-            className={row === active ? 'font-bold text-indigo-700 dark:text-indigo-300' : ''}>{currency.format(row.assessed_value)}</text>)}
-          <text x={x(year)} y={bottom + 18} textAnchor="middle" fill="currentColor" fontSize="12">{year}</text>
-        </g>)}
-        <text x={width / 2} y={bottom + 38} textAnchor="middle" fill="currentColor" fontSize="12">Year</text>
-        <line x1={x(active.assessment_year)} x2={x(active.assessment_year)} y1={top} y2={bottom}
-          className="text-indigo-500" stroke="currentColor" strokeDasharray="4 3" opacity=".6" />
-        {years.length > 1 && byYear.size === years.length && <polyline
-          className="text-indigo-600 dark:text-indigo-300" fill="none" stroke="currentColor" strokeWidth="2.5"
-          strokeLinejoin="round" points={years.map(row => `${x(row.assessment_year)},${y(row.assessed_value)}`).join(' ')} />}
-        {years.map((row, index) => <g key={`${row.assessment_year}:${row.assessed_value}`} role="button" tabIndex={0}
-          aria-label={`${row.assessment_year} · ${currency.format(row.assessed_value)} CAD`} aria-pressed={row === active}
-          onFocus={() => setActiveIndex(index)} onPointerEnter={() => setActiveIndex(index)} onClick={() => setActiveIndex(index)}
-          onKeyDown={event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              setActiveIndex(index);
-            }
-          }} className="cursor-pointer text-indigo-600 dark:text-indigo-300">
-          <circle cx={x(row.assessment_year)} cy={y(row.assessed_value)} r="12" fill="transparent" />
-          <circle cx={x(row.assessment_year)} cy={y(row.assessed_value)} r={row === active ? 6 : 4} fill="currentColor" />
-        </g>)}
-      </svg>
-    </div>
-  </div>;
+  return <svg role="img" aria-label={`Assessment timeline, year on the horizontal axis and assessed value in CAD on the vertical axis. Average ${currency.format(average)} CAD.`}
+    viewBox="0 0 402 214" className="block w-full text-slate-600 dark:text-slate-400">
+    <text x={left} y="17" fill="currentColor" fontSize="12">Assessed value (CAD)</text>
+    <text x={right} y="17" textAnchor="end" fill="currentColor" fontSize="12"
+      className="font-semibold text-teal-700 dark:text-teal-300">Average {currency.format(average)}</text>
+    {[maximum, (maximum + minimum) / 2, minimum].map(value => <g key={value}>
+      <line x1={left} x2={right} y1={y(value)} y2={y(value)} stroke="currentColor" opacity=".25" />
+      <text x={left - 8} y={y(value) + 4} textAnchor="end" fill="currentColor" fontSize="12">{axisCurrency.format(value)}</text>
+    </g>)}
+    <line x1={left} x2={left} y1={top} y2={bottom} stroke="currentColor" opacity=".4" />
+    {ticks.map(year => <text key={year} x={x(year)} y={bottom + 18}
+      textAnchor="middle" fill="currentColor" fontSize="12">{year}</text>)}
+    <text x={(left + right) / 2} y="206" textAnchor="middle" fill="currentColor" fontSize="12">Year</text>
+    <line x1={left} x2={right} y1={y(average)} y2={y(average)}
+      className="text-teal-700 dark:text-teal-300" stroke="currentColor" strokeWidth="1.5" strokeDasharray="5 4" />
+    {years.length > 1 && labels.length === years.length && <polyline
+      className="text-indigo-600 dark:text-indigo-300" fill="none" stroke="currentColor" strokeWidth="2.5"
+      strokeLinejoin="round" points={years.map(row => `${x(row.assessment_year)},${y(row.assessed_value)}`).join(' ')} />}
+    {years.map(row => <circle key={`${row.assessment_year}:${row.assessed_value}`} className="text-indigo-600 dark:text-indigo-300"
+      cx={x(row.assessment_year)} cy={y(row.assessed_value)} r="4" fill="currentColor">
+      <title>{row.assessment_year} · {currency.format(row.assessed_value)} CAD</title>
+    </circle>)}
+  </svg>;
 }
 
 function HistoryRecords({ scope, value, showAvailable = false }: { scope: 'account' | 'neighbourhood'; value: string; showAvailable?: boolean }) {
   const heading = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const [view, setView] = useState<'graph' | 'list'>('graph');
   const [data, setData] = useState<Awaited<ReturnType<typeof getAssessmentHistory>>>();
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -135,29 +105,34 @@ function HistoryRecords({ scope, value, showAvailable = false }: { scope: 'accou
   if (!showAvailable) return <div className="mt-2 space-y-2">{records}{source}</div>;
 
   return <>
-    <button type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}
+    <button type="button" aria-haspopup="dialog" onClick={() => { setView('graph'); dialog.current?.showModal(); }}
       className="inline-flex min-h-9 items-center gap-2 rounded-md border border-slate-200 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-slate-700 dark:text-indigo-300 dark:hover:bg-slate-800">
       <ChartNoAxesColumn aria-hidden="true" className="h-4 w-4" />Assessment history
     </button>
     <dialog ref={dialog} aria-labelledby={heading}
-      className="fixed bottom-auto left-1/2 right-auto top-1/2 !m-0 -translate-x-1/2 -translate-y-1/2 max-h-[84dvh] w-[calc(100%_-_1.5rem)] max-w-3xl overflow-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/55 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+      className="m-auto max-h-[84dvh] w-[calc(100%_-_1.5rem)] max-w-md overflow-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/55 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
       <header className="sticky top-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900">
         <div>
           <h3 id={heading} className="text-sm font-semibold">Assessment history</h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">Municipal assessed values · CAD</p>
         </div>
-        <button type="button" aria-label="Close assessment history" onClick={() => dialog.current?.close()}
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-          <X aria-hidden="true" className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <div role="group" aria-label="Assessment history view" className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+            {(['graph', 'list'] as const).map(option => <button key={option} type="button" aria-pressed={view === option}
+              onClick={() => setView(option)}
+              className="min-h-8 rounded px-2.5 text-xs font-semibold text-slate-600 hover:text-indigo-700 aria-pressed:bg-white aria-pressed:text-indigo-700 aria-pressed:shadow-sm dark:text-slate-300 dark:aria-pressed:bg-slate-700 dark:aria-pressed:text-indigo-200">
+              {option === 'graph' ? 'Graph' : 'List'}
+            </button>)}
+          </div>
+          <button type="button" aria-label="Close assessment history" onClick={() => dialog.current?.close()}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+            <X aria-hidden="true" className="h-4 w-4" />
+          </button>
+        </div>
       </header>
       <div className="space-y-2 px-4 pb-4 pt-2">
         {data.staged && <p className="text-xs text-slate-500 dark:text-slate-400">Showing saved records from an incomplete import.</p>}
-        <AssessmentTimeline years={data.years} />
-        <details className="rounded-md border border-slate-200 px-2.5 py-1.5 text-xs dark:border-slate-700">
-          <summary className="cursor-pointer font-semibold text-slate-700 dark:text-slate-300">View yearly values</summary>
-          {records}
-        </details>
+        {view === 'graph' ? <AssessmentTimeline years={data.years} /> : records}
         {source}
       </div>
     </dialog>
