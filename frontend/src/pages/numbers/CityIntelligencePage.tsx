@@ -1,7 +1,8 @@
 import { Building2, LoaderCircle, Search } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAddressContext, getCityData, type AssessmentPoint, type CityResult, type CityRow } from '../../api/cityData';
 import { NeighbourhoodRecordDialog } from '../../components/NeighbourhoodRecords';
+import type { PropertyPin } from '../../components/AssessmentMap';
 import AssessmentHistory, { currentAssessment } from '../../components/AssessmentHistory';
 import PageHeader from '../../components/shared/PageHeader';
 
@@ -132,7 +133,27 @@ function MapPropertyResults({ point, year }: { point: AssessmentPoint; year?: st
   </>;
 }
 
-function PropertySearchResults({ lookup }: { lookup: Lookup }) {
+function lookupPins(lookup: Lookup | null) {
+  const pins = new Map<string, PropertyPin | undefined>();
+  for (const source of ['assessment', 'property', 'parcels'] as const) {
+    for (const row of lookup?.[source]?.records ?? []) {
+      const key = civicAddress(row);
+      const lat = Number(row.latitude);
+      const lng = Number(row.longitude);
+      if (!key || pins.get(key)) continue;
+      if (lat >= 53.25 && lat <= 53.77 && lng >= -113.85 && lng <= -113.15) {
+        pins.set(key, { lat, lng, address: typeof row.address === 'string' ? row.address : key });
+      } else {
+        pins.set(key, undefined);
+      }
+    }
+  }
+  return pins;
+}
+
+function PropertySearchResults({ lookup, locate }: {
+  lookup: Lookup; locate?: { pins: ReadonlyMap<string, PropertyPin | undefined>; choose: (key: string) => void };
+}) {
   const [selectedZone, setSelectedZone] = useState<{ kind: ZoningSource; id: number } | null>(null);
   const properties = new Map<string, { address: string; records: CityRow[]; suites: CityRow[]; zoning: CityRow[]; overlays: CityRow[] }>();
   const links = new Set<string>();
@@ -163,7 +184,11 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
     {[...properties].map(([key, { address, records, suites, zoning, overlays }]) => {
       const accounts = [...new Set(records.flatMap(row => typeof row.account_number === 'string' && row.account_number ? [row.account_number] : []))];
       return <div className="space-y-2 border-b border-slate-200 pb-3 last:border-b-0 dark:border-slate-700" key={key}>
-        <h5 className="break-words font-semibold">{address}</h5>
+        <div className="flex items-baseline justify-between gap-2">
+          <h5 className="min-w-0 break-words font-semibold">{address}</h5>
+          {locate?.pins.get(key) && <button type="button" onClick={() => locate.choose(key)}
+            className="shrink-0 text-xs font-semibold text-indigo-700 underline dark:text-indigo-300">Pin on map</button>}
+        </div>
         {(records.length > 0 || zoning.length > 0 || overlays.length > 0) && <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-700">
           {Object.entries(fields).map(([field, label]) => {
             const values = new Map<string, { text: string; variants: Set<string> }>();
@@ -260,10 +285,16 @@ export default function CityIntelligencePage() {
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const searchRequest = useRef<AbortController | null>(null);
   const [searching, setSearching] = useState(false);
+  const [searchedAddress, setSearchedAddress] = useState('');
+  const [pinAddress, setPinAddress] = useState('');
+  const pins = useMemo(() => lookupPins(lookup), [lookup]);
+  const searchPin = searching ? undefined : pins.get(pinAddress || searchedAddress)
+    ?? (pins.size === 1 ? pins.values().next().value : undefined);
   const clearLookup = useCallback(() => {
     searchRequest.current?.abort();
     setSearching(false);
     setLookup(null);
+    setPinAddress('');
   }, []);
   useEffect(() => () => searchRequest.current?.abort(), []);
 
@@ -280,6 +311,8 @@ export default function CityIntelligencePage() {
           setSearching(true);
           setLookup(null);
           const streetAddress = address.trim();
+          setSearchedAddress(addressIdentity(streetAddress));
+          setPinAddress('');
           await Promise.all([
             getCityData('assessment', 'lookup', { address: streetAddress }, request.signal).catch(() => null)
               .then(assessment => {
@@ -299,11 +332,14 @@ export default function CityIntelligencePage() {
       </section>
 
       <Suspense fallback={<p role="status" className={card}>Loading assessment map…</p>}>
-        <AssessmentMap onSelect={clearLookup} renderProperty={(point, year) => point.address
+        <AssessmentMap searchPin={searchPin} onSelect={clearLookup} renderProperty={(point, year) => point.address
           ? <MapPropertyResults key={JSON.stringify([point.account_number, point.address, point.suite, point.lat, point.lng])} point={point} year={year} />
           : null} preview={(searching || lookup) ? <section aria-label="Address search results" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
-            <h4 className="text-sm font-semibold">Address search results</h4>
-            {lookup && (!searching || Object.values(lookup).some(result => result?.records?.length)) && <PropertySearchResults lookup={lookup} />}
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-sm font-semibold">Address search results</h4>
+              <button type="button" onClick={clearLookup} className="text-xs font-semibold text-indigo-700 underline dark:text-indigo-300">Clear search</button>
+            </div>
+            {lookup && (!searching || Object.values(lookup).some(result => result?.records?.length)) && <PropertySearchResults lookup={lookup} locate={!searching && pins.size > 1 ? { pins, choose: setPinAddress } : undefined} />}
             {searching && <PendingPropertyFields labels={[
               ...(lookup?.assessment === undefined ? ['Municipal assessment'] : []),
               ...(lookup?.property === undefined ? contextFieldLabels : []),
