@@ -36,7 +36,7 @@ function assessmentBounds(map: L.Map) {
   return Number(south) < Number(north) && Number(west) < Number(east) ? [south, west, north, east].join(',') : null;
 }
 
-const emptyFilters = { class: 'residential', ward: '', min_value: '', max_value: '' };
+const emptyFilters = { class: 'all', ward: '', min_value: '', max_value: '' };
 const defaults = {
   aggregation: 'none', colour: '#e67824', colourBy: 'none', resize: 'none', opacity: 85, size: 10,
   shape: 'filled', hover: true, singular: 'Record', plural: 'Records', title: 'address',

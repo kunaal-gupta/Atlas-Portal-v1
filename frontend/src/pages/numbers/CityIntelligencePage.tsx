@@ -1,12 +1,18 @@
 import { Building2, LoaderCircle, Search } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { getAddressContext, getCityData, type AssessmentPoint, type CityResult, type CityRow } from '../../api/cityData';
+import { NeighbourhoodRecordDialog } from '../../components/NeighbourhoodRecords';
 import AssessmentHistory from '../../components/AssessmentHistory';
 import PageHeader from '../../components/shared/PageHeader';
 
 const AssessmentMap = lazy(() => import('../../components/AssessmentMap'));
 
-const sources = ['assessment', 'parcels', 'property', 'suites'] as const;
+const sources = ['assessment', 'parcels', 'property', 'suites', 'zoning', 'overlays'] as const;
+const zoningFields = [
+  { source: 'zoning', field: 'zoning_bylaw', label: 'Zoning bylaws' },
+  { source: 'overlays', field: 'zoning_overlay', label: 'Zoning overlays' },
+] as const;
+type ZoningSource = (typeof zoningFields)[number]['source'];
 type LookupSource = (typeof sources)[number];
 type Lookup = Partial<Record<LookupSource, CityResult | null>>;
 const currency = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 });
@@ -73,7 +79,7 @@ function civicAddress(record: CityRow) {
 }
 
 function loadContext(address: string, signal?: AbortSignal) {
-  return getAddressContext(address, signal).catch(() => ({ parcels: null, property: null, suites: null }));
+  return getAddressContext(address, signal).catch(() => ({ parcels: null, property: null, suites: null, zoning: null, overlays: null }));
 }
 
 function PendingPropertyFields({ labels }: { labels: string[] }) {
@@ -91,7 +97,7 @@ function PendingPropertyFields({ labels }: { labels: string[] }) {
   </div>;
 }
 
-const contextFieldLabels = ['Zoning', 'Lot size', 'Gross building area', 'Year built', 'Secondary suite permits'];
+const contextFieldLabels = ['Zoning bylaws', 'Zoning overlays', 'Lot size', 'Gross building area', 'Year built', 'Secondary suite permits'];
 
 function MapPropertyResults({ point }: { point: AssessmentPoint }) {
   const [lookup, setLookup] = useState<Lookup>();
@@ -137,7 +143,8 @@ function SourceLink({ result }: { result: CityResult }) {
 }
 
 function PropertySearchResults({ lookup }: { lookup: Lookup }) {
-  const properties = new Map<string, { address: string; records: CityRow[]; suites: CityRow[] }>();
+  const [selectedZone, setSelectedZone] = useState<{ kind: ZoningSource; id: number } | null>(null);
+  const properties = new Map<string, { address: string; records: CityRow[]; suites: CityRow[]; zoning: CityRow[]; overlays: CityRow[] }>();
   const links = new Set<string>();
   for (const source of sources) {
     const result = lookup[source];
@@ -145,13 +152,14 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
       const address = String(record.address || [record.number, record.street].filter(Boolean).join(' '));
       if (!address) continue;
       const key = civicAddress(record);
-      const property = properties.get(key) ?? { address: source === 'suites' && key !== addressIdentity(address) ? key : address, records: [], suites: [] };
+      const property = properties.get(key) ?? { address: source === 'suites' && key !== addressIdentity(address) ? key : address, records: [], suites: [], zoning: [], overlays: [] };
       if (source === 'suites') {
         property.suites.push({ ...record, permit_address: record.permit_address || address });
         if (!property.records.some(row => row.neighbourhood) && record.neighbourhood) {
           property.records.push({ neighbourhood: record.neighbourhood });
         }
-      } else property.records.push(legalFields(record));
+      } else if (source === 'zoning' || source === 'overlays') property[source].push(record);
+      else property.records.push(legalFields(record));
       properties.set(key, property);
       if (result?.source_url) links.add(result.source_url);
     }
@@ -161,11 +169,12 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
   </p>;
 
   return <>
-    {[...properties].map(([key, { address, records, suites }]) => {
+    {selectedZone && <NeighbourhoodRecordDialog {...selectedZone} close={() => setSelectedZone(null)} />}
+    {[...properties].map(([key, { address, records, suites, zoning, overlays }]) => {
       const accounts = [...new Set(records.flatMap(row => typeof row.account_number === 'string' && row.account_number ? [row.account_number] : []))];
       return <div className="space-y-2 border-b border-slate-200 pb-3 last:border-b-0 dark:border-slate-700" key={key}>
         <h5 className="break-words font-semibold">{address}</h5>
-        {records.length > 0 && <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-700">
+        {(records.length > 0 || zoning.length > 0 || overlays.length > 0) && <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-700">
           {Object.entries(fields).map(([field, label]) => {
             const values = new Map<string, { text: string; variants: Set<string> }>();
             for (const record of records) {
@@ -186,6 +195,24 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
               <dd className="space-y-1 break-words text-right font-medium">
                 {[...values.values()].map(({ text, variants }) => <div key={text}>{text}
                   {values.size > 1 && variants.size > 0 && <small className="block font-normal text-slate-500 dark:text-slate-400">{[...variants].join(' · ')}</small>}
+                </div>)}
+              </dd>
+            </div>;
+          })}
+          {zoningFields.map(({ source, field, label }) => {
+            const matches = new Map<string, number>();
+            for (const row of source === 'zoning' ? zoning : overlays) {
+              if (typeof row[field] === 'string' && typeof row.record_id === 'number' && !matches.has(row[field])) {
+                matches.set(row[field], row.record_id);
+              }
+            }
+            if (!matches.size) return null;
+            return <div key={source} className={detailRow}>
+              <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+              <dd className="space-y-1 text-right">
+                {[...matches].map(([text, id]) => <div key={id}>
+                  <button type="button" onClick={() => setSelectedZone({ kind: source, id })}
+                    className="break-words text-right font-semibold text-indigo-700 underline underline-offset-2 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-100">{text}</button>
                 </div>)}
               </dd>
             </div>;

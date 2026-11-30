@@ -9,7 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@tanstack/react-table": "^8.21.3",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.561.0",
     "react": "^19.2.3",
