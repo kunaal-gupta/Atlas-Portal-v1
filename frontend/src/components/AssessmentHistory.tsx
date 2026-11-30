@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { ChartNoAxesColumn, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { getAssessmentHistory } from '../api/cityData';
 
 const currency = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat('en-CA');
 
 function HistoryRecords({ scope, value, showAvailable = false }: { scope: 'account' | 'neighbourhood'; value: string; showAvailable?: boolean }) {
+  const heading = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
   const [data, setData] = useState<Awaited<ReturnType<typeof getAssessmentHistory>>>();
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -52,10 +55,28 @@ function HistoryRecords({ scope, value, showAvailable = false }: { scope: 'accou
       City historical assessment dataset
     </a>
   </div>;
-  return showAvailable ? <section aria-label="Assessment history" className="mt-2 rounded-md border border-slate-200 px-2 py-1.5 dark:border-slate-700">
-    <h6 className="text-xs font-semibold">Assessment history</h6>
-    {records}
-  </section> : records;
+  if (!showAvailable) return records;
+
+  return <>
+    <button type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}
+      className="inline-flex min-h-9 items-center gap-2 rounded-md border border-slate-200 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 dark:border-slate-700 dark:text-indigo-300 dark:hover:bg-slate-800">
+      <ChartNoAxesColumn aria-hidden="true" className="h-4 w-4" />Assessment history
+    </button>
+    <dialog ref={dialog} aria-labelledby={heading}
+      className="m-auto max-h-[84dvh] w-[calc(100%_-_1.5rem)] max-w-sm overflow-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/55 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+      <header className="sticky top-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900">
+        <div>
+          <h3 id={heading} className="text-sm font-semibold">Assessment history</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Municipal assessed values · CAD</p>
+        </div>
+        <button type="button" aria-label="Close assessment history" onClick={() => dialog.current?.close()}
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+          <X aria-hidden="true" className="h-4 w-4" />
+        </button>
+      </header>
+      <div className="px-4 pb-4 pt-1">{records}</div>
+    </dialog>
+  </>;
 }
 
 export default function AssessmentHistory({ scope, value, showAvailable = false }: { scope: 'account' | 'neighbourhood'; value: string; showAvailable?: boolean }) {
