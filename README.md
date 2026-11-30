@@ -346,7 +346,10 @@ especially for assessments and permits.
 
 In Django admin, open **Municipal snapshots** to view schedule, next run, last
 successful sync, staged progress, and mapped row counts. Select a dataset and run **Test City API
-for selected dataset** for an immediate metadata and sample-row check. **Queue
+for selected dataset** for an immediate metadata and sample-row check. Click
+**Sync now** beside a dataset to start its full refresh in a background
+process. The progress bar updates every two seconds while the admin page is
+open. **Queue
 selected datasets for manual refresh** marks a dataset due. View **Municipal
 import runs** for results, durations from start and finish times, and errors.
 
