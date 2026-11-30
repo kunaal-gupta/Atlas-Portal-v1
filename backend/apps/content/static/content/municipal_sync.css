@@ -24,3 +24,7 @@
 .municipal-sync span:empty {
   display: none;
 }
+
+.municipal-sync [data-stop][hidden] {
+  display: none;
+}

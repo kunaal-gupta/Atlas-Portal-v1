@@ -1,6 +1,7 @@
 import subprocess
 import sys
 from threading import Thread
+from uuid import UUID
 
 from django.conf import settings
 from django.contrib import admin, messages
@@ -14,7 +15,7 @@ from django.utils.html import format_html
 
 from .city_data import CityDataError, rows
 from .models import MunicipalImportRun, MunicipalSnapshot
-from .municipal_import import claimable_imports, metadata_for
+from .municipal_import import claimable_imports, metadata_for, stop_import
 from .municipal_sources import DATASETS
 from .municipal_source_fields import source_fields
 
@@ -29,6 +30,7 @@ class MunicipalSnapshotAdmin(admin.ModelAdmin):
         return [
             path("sync-progress/", self.admin_site.admin_view(self.sync_progress), name="content_municipalsnapshot_progress"),
             path("<slug:dataset>/sync-now/", self.admin_site.admin_view(self.sync_now), name="content_municipalsnapshot_sync"),
+            path("<slug:dataset>/stop-sync/", self.admin_site.admin_view(self.stop_sync), name="content_municipalsnapshot_stop"),
         ] + super().get_urls()
 
     def sync_now(self, request, dataset):
@@ -52,6 +54,20 @@ class MunicipalSnapshotAdmin(admin.ModelAdmin):
         Thread(target=worker.wait, daemon=True).start()
         return JsonResponse({"message": "Starting sync…"}, status=202)
 
+    def stop_sync(self, request, dataset):
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        get_object_or_404(MunicipalSnapshot, dataset=dataset)
+        try:
+            token = UUID(request.POST.get("token", ""))
+        except ValueError:
+            return JsonResponse({"message": "Missing or invalid import token."}, status=400)
+        if not stop_import(dataset, token):
+            return JsonResponse({"message": "This import is no longer running."}, status=409)
+        return JsonResponse({"message": "Sync stopped. Staged progress was kept."})
+
     def sync_progress(self, request):
         if not self.has_view_or_change_permission(request):
             raise PermissionDenied
@@ -63,6 +79,7 @@ class MunicipalSnapshotAdmin(admin.ModelAdmin):
                 "status": self.import_status(snapshot),
                 "attempt": snapshot.last_import_status,
                 "running": running,
+                "stop_token": snapshot.import_token if self.has_change_permission(request) else None,
                 "published_rows": snapshot.rows,
                 "published_geo_rows": snapshot.geo_rows,
                 "copied": checkpoint.get("rows", 0 if running else snapshot.rows),
@@ -77,10 +94,13 @@ class MunicipalSnapshotAdmin(admin.ModelAdmin):
         return format_html(
             '<div class="municipal-sync" data-dataset="{}" data-progress="{}">'
             '<button type="button" class="button" data-sync="{}">Sync now</button>'
+            '<button type="button" class="button" data-stop="{}" {}>Stop sync</button>'
             '<progress aria-label="{} import progress" hidden></progress>'
             '<span class="municipal-sync-count"></span><span class="municipal-sync-status" role="status"></span></div>',
             obj.dataset, reverse("admin:content_municipalsnapshot_progress"),
-            reverse("admin:content_municipalsnapshot_sync", args=[obj.dataset]), DATASETS[obj.dataset].label,
+            reverse("admin:content_municipalsnapshot_sync", args=[obj.dataset]),
+            reverse("admin:content_municipalsnapshot_stop", args=[obj.dataset]),
+            "disabled" if obj.import_token else "hidden", DATASETS[obj.dataset].label,
         )
 
     list_display = ("dataset_name", "cadence", "import_status", "last_attempt", "imported_at", "refresh_at", "rows", "geo_rows", "sync_control", "city_link", "logs")
@@ -127,7 +147,9 @@ class MunicipalSnapshotAdmin(admin.ModelAdmin):
             return "Importing"
         if obj.refresh_at is None or obj.refresh_at <= timezone.now():
             return "Due"
-        return "Available" if obj.generation else "Waiting for retry"
+        if obj.generation:
+            return "Available"
+        return "Cancelled" if getattr(obj, "last_import_status", None) == "Cancelled" else "Waiting for retry"
 
     @admin.display(description="Staged progress", empty_value="—")
     def staged_progress(self, obj):

@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const number = new Intl.NumberFormat();
   const pending = new Map();
+  const stopping = new Map();
   const launchErrors = new Map();
   let datasets = {};
 
@@ -12,7 +13,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const key = control.dataset.dataset;
     const data = datasets[key];
     const start = pending.get(key);
-    const button = control.querySelector('button');
+    const button = control.querySelector('[data-sync]');
+    const stopButton = control.querySelector('[data-stop]');
+    const stop = stopping.get(key);
+    if (stop && stop !== data.stop_token) stopping.delete(key);
+    stopButton.hidden = !data.stop_token;
+    stopButton.disabled = stopping.has(key);
     const bar = control.querySelector('progress');
     const count = control.querySelector('.municipal-sync-count');
     const status = control.querySelector('.municipal-sync-status');
@@ -23,7 +29,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const active = data.running || starting;
     const launchError = launchErrors.get(key);
     if (launchError && (data.running || data.attempt_id !== launchError.attempt)) launchErrors.delete(key);
-    const text = launchErrors.get(key)?.message || (starting ? 'Starting sync…' :
+    const text = stopping.has(key) ? 'Stopping sync…' : launchErrors.get(key)?.message || (starting ? 'Starting sync…' :
       data.running ? 'Importing…' : data.attempt || data.status);
     button.disabled = active;
     bar.hidden = !active && data.total === null;
@@ -62,8 +68,26 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   for (const control of controls) {
-    const button = control.querySelector('button');
+    const button = control.querySelector('[data-sync]');
     const status = control.querySelector('.municipal-sync-status');
+    const stopButton = control.querySelector('[data-stop]');
+    stopButton.addEventListener('click', async () => {
+      const key = control.dataset.dataset;
+      const token = datasets[key]?.stop_token;
+      if (!token || stopping.has(key)) return;
+      stopping.set(key, token);
+      update(control);
+      try {
+        const response = await fetch(stopButton.dataset.stop, {
+          method: 'POST', headers: { 'X-CSRFToken': csrf }, body: new URLSearchParams({ token }),
+        });
+        if (!response.ok) throw new Error((await response.json()).message);
+      } catch (error) {
+        stopping.delete(key);
+        update(control);
+        status.textContent = error.message || 'Could not stop sync. Try again.';
+      }
+    });
     button.addEventListener('click', async () => {
       const key = control.dataset.dataset;
       launchErrors.delete(key);
