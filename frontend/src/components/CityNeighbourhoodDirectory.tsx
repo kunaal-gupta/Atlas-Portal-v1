@@ -1,12 +1,15 @@
-import { List, Map, MapPin, Search } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Columns2, List, Map, MapPin, Search, X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getNeighbourhoods, neighbourhoodKey, neighbourhoodName, type CityNeighbourhood } from '../api/cityData';
 
 import { getNeighbourhoodResearch, type NeighbourhoodResearch } from '../api/propertyIntelligence';
-import { boundaryDefaults, neighbourhoodLayers, type NeighbourhoodLayer } from './neighbourhoodMapOptions';
+import { boundaryDefaults, neighbourhoodLayers, type NeighbourhoodActivitySelection, type NeighbourhoodLayer } from './neighbourhoodMapOptions';
+
+import MapDataPreview from './shared/MapDataPreview';
 
 const BoundaryMap = lazy(() => import('./NeighbourhoodBoundaryMap'));
 const pageSize = 12;
+const comparisonLimit = 4;
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Edmonton', year: 'numeric', month: '2-digit', day: '2-digit' });
 const controls = 'rounded-md px-3 py-2 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800';
 const currentYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Edmonton', year: 'numeric' }).format());
@@ -40,7 +43,7 @@ function LocalActivity({ name }: { name: string }) {
     </section>;
   });
   const requests = result.requests;
-  return <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+  return <div className="mt-3 space-y-3">
     {groups}
     <section className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
       <h4 className="flex justify-between gap-2 text-sm font-semibold">
@@ -54,6 +57,69 @@ function LocalActivity({ name }: { name: string }) {
       </> : <p className="mt-2 text-xs text-slate-500">City records are unavailable.</p>}
     </section>
   </div>;
+}
+
+function NeighbourhoodComparison({ records, selected, remove, choose }: {
+  records: CityNeighbourhood[]; selected: string; remove: (key: string) => void; choose: (key: string) => void;
+}) {
+  const [results, setResults] = useState<Record<string, NeighbourhoodResearch | null>>({});
+  const loaded = useRef(new Set<string>());
+  useEffect(() => {
+    const request = new AbortController();
+    records.forEach(record => {
+      const key = neighbourhoodKey(record);
+      if (loaded.current.has(key)) return;
+      getNeighbourhoodResearch(record.name || neighbourhoodName(record), request.signal).then(
+        data => {
+          if (request.signal.aborted) return;
+          loaded.current.add(key);
+          setResults(current => ({ ...current, [key]: data }));
+        },
+        () => { if (!request.signal.aborted) setResults(current => ({ ...current, [key]: null })); },
+      );
+    });
+    return () => request.abort();
+  }, [records]);
+
+  return <section aria-label="Compare neighbourhoods" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
+    <h4 className="text-sm font-semibold">Compare neighbourhoods</h4>
+    {!records.length && <p className="text-sm text-slate-500 dark:text-slate-400">Select up to {comparisonLimit} neighbourhoods to compare.</p>}
+    {!!records.length && <>
+      <div className="flex flex-wrap gap-1.5">
+        {records.map(record => {
+          const key = neighbourhoodKey(record);
+          const name = neighbourhoodName(record);
+          return <div key={key} className="inline-flex items-center rounded-full border border-slate-200 dark:border-slate-700">
+            <button type="button" aria-pressed={selected === key} onClick={() => choose(key)}
+              className="rounded-l-full px-2 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950">{name}</button>
+            <button type="button" aria-label={`Remove ${name} from comparison`} onClick={() => remove(key)}
+              className="rounded-r-full px-1.5 py-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><X size={13} aria-hidden="true" /></button>
+          </div>;
+        })}
+      </div>
+      {records.length === 1 ? <p className="text-xs text-slate-500 dark:text-slate-400">Select another neighbourhood to compare.</p>
+        : <div tabIndex={0} role="region" aria-label="Neighbourhood comparison table" className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 dark:bg-slate-800"><tr>
+              <th scope="col" className="p-2">Activity</th>
+              {records.map(record => <th scope="col" key={neighbourhoodKey(record)} className="min-w-24 p-2 text-right">{neighbourhoodName(record)}</th>)}
+            </tr></thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+              {(['building', 'development', 'historic', 'renewal', 'requests'] as const).map(layer => <tr key={layer}>
+                <th scope="row" className="p-2 font-medium">{layer === 'requests' ? '311 requests (90 days)' : neighbourhoodLayers[layer].label}</th>
+                {records.map(record => {
+                  const key = neighbourhoodKey(record);
+                  const data = results[key];
+                  const count = layer === 'requests' ? data?.requests : data?.sections[layer];
+                  return <td key={key} className="p-2 text-right tabular-nums">{count?.available ? count.count.toLocaleString('en-CA')
+                    : data === undefined ? <span aria-label="Loading">…</span> : <span aria-label="Unavailable">—</span>}</td>;
+                })}
+              </tr>)}
+            </tbody>
+          </table>
+        </div>}
+    </>}
+  </section>;
 }
 
 function NeighbourhoodSearch({ query, records, change, choose }: {
@@ -131,6 +197,23 @@ export default function CityNeighbourhoodDirectory() {
   const changeFilter = (setter: (value: string) => void, value: string) => { setter(value); setPage(0); };
   const input = 'min-h-9 w-full rounded-md border border-slate-200 bg-transparent px-2 text-sm dark:border-slate-700';
   const [selected, setSelected] = useState('');
+  const [activity, setActivity] = useState<NeighbourhoodActivitySelection | null>(null);
+  const [compare, setCompare] = useState(false);
+  const [comparison, setComparison] = useState<string[]>([]);
+  const [comparisonMessage, setComparisonMessage] = useState('');
+  const selectNeighbourhood = useCallback((key: string) => {
+    setSelected(key);
+    setActivity(null);
+  }, []);
+  useEffect(() => {
+    if (!compare || !selected) return;
+    if (comparison.includes(selected)) { setComparisonMessage(''); return; }
+    if (comparison.length >= comparisonLimit) {
+      setComparisonMessage(`You can compare up to ${comparisonLimit} neighbourhoods. Remove one to add another.`);
+      return;
+    }
+    setComparison(current => current.includes(selected) || current.length >= comparisonLimit ? current : [...current, selected]);
+  }, [compare, selected, comparison]);
   const [page, setPage] = useState(0);
 
   useEffect(() => {
@@ -150,7 +233,16 @@ export default function CityNeighbourhoodDirectory() {
       && [record.name, record.display_name, record.number, record.ward, record.district].some(value => value.toLocaleLowerCase('en-CA').includes(term))
     ));
   }, [data, query, historical, ward, district]);
-  const activeRecord = filtered.find(record => neighbourhoodKey(record) === selected);
+  const comparedRecords = useMemo(() => comparison.flatMap(key => {
+    const record = data?.find(item => neighbourhoodKey(item) === key);
+    return record ? [record] : [];
+  }), [data, comparison]);
+  const mapRecords = useMemo(() => {
+    if (!compare) return filtered;
+    const keys = new Set(filtered.map(neighbourhoodKey));
+    return [...filtered, ...comparedRecords.filter(record => !keys.has(neighbourhoodKey(record)))];
+  }, [compare, filtered, comparedRecords]);
+  const activeRecord = (compare ? mapRecords : filtered).find(record => neighbourhoodKey(record) === selected);
   const start = page * pageSize;
   const fields = activeRecord ? [
     ['Neighbourhood number', activeRecord.number], ['Civic ward', activeRecord.ward],
@@ -171,10 +263,14 @@ export default function CityNeighbourhoodDirectory() {
             className={`inline-flex items-center gap-2 ${controls} ${mode === 'list' ? 'bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200' : ''}`}>
             <List aria-hidden="true" className="h-4 w-4" />List view
           </button>
+          <button type="button" onClick={() => { setCompare(value => !value); setComparisonMessage(''); }} aria-pressed={compare}
+            className={`inline-flex items-center gap-2 ${controls} ${compare ? 'bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200' : ''}`}>
+            <Columns2 aria-hidden="true" className="h-4 w-4" />Compare
+          </button>
         </div>
       </div>
       <NeighbourhoodSearch query={query} records={filtered} change={value => changeFilter(setQuery, value)}
-        choose={record => { setSelected(neighbourhoodKey(record)); setMode('map'); }} />
+        choose={record => { selectNeighbourhood(neighbourhoodKey(record)); setMode('map'); }} />
       <div className="mt-3 grid gap-4 lg:grid-cols-[235px_minmax(0,1fr)]">
         <aside aria-label="Neighbourhood map settings" className="space-y-1 rounded-lg border border-slate-200 px-3 dark:border-slate-700">
           <details open className="py-3"><summary className="cursor-pointer text-sm font-semibold">Data selection</summary>
@@ -233,66 +329,97 @@ export default function CityNeighbourhoodDirectory() {
           </>}
           <button type="button" className="min-h-10 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => {
             setQuery(''); setWard(''); setDistrict(''); setHistorical(false); setOptions(boundaryDefaults); setPage(0);
-            setSelected(''); setEnabled([]); setPermitYear('');
+            selectNeighbourhood(''); setEnabled([]); setPermitYear(''); setComparison([]); setCompare(false); setComparisonMessage('');
           }}>Reset settings</button>
         </aside>
-        <div className="min-w-0">
-          {error ? (
-            <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
-              <p role="status">City records are unavailable. Community profiles are still available below.</p>
-              <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
-                onClick={() => { setError(false); setAttempt(value => value + 1); }}>Retry</button>
-            </div>
-          ) : !data ? <p role="status" className="mb-3 text-sm">Loading City neighbourhoods…</p>
-            : <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">{filtered.length.toLocaleString('en-CA')} matching records</p>}
-          {mode === 'map' && activeRecord && <p className="mb-2 text-sm">
-            <a href="#selected-city-neighbourhood" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300">View {neighbourhoodName(activeRecord)} activity ↓</a>
-          </p>}
-          {mode === 'map' ? (
-            <Suspense fallback={<p role="status">Loading map…</p>}>
-              <BoundaryMap records={filtered} selected={selected} onSelect={setSelected} options={options} enabled={enabled} permitYear={permitYear} />
-            </Suspense>
-          ) : data && (filtered.length ? <>
-            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
-              <table className="w-full min-w-[520px] text-left text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-800"><tr>{['Neighbourhood', 'Number', 'Civic ward', 'Planning district'].map(label => (
-                  <th scope="col" key={label} className="px-3 py-2">{label}</th>
-                ))}</tr></thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                  {filtered.slice(start, start + pageSize).map(record => {
-                    const key = neighbourhoodKey(record);
-                    return <tr key={key} className={key === selected ? 'bg-indigo-50 dark:bg-indigo-950' : ''}>
-                      <td className="px-3 py-2"><button type="button" aria-pressed={key === selected} onClick={() => setSelected(key)}
-                        className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300">{neighbourhoodName(record)}</button></td>
-                      <td className="px-3 py-2 tabular-nums">{record.number}</td>
-                      <td className="px-3 py-2">{record.ward || '—'}</td>
-                      <td className="px-3 py-2">{record.district || '—'}</td>
-                    </tr>;
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {filtered.length > pageSize && <div className="mt-2 flex items-center justify-end gap-2 text-xs">
-              <button type="button" disabled={page === 0} onClick={() => setPage(value => value - 1)} className={controls}>Previous</button>
-              <span>{start + 1}–{Math.min(start + pageSize, filtered.length)} of {filtered.length}</span>
-              <button type="button" disabled={start + pageSize >= filtered.length} onClick={() => setPage(value => value + 1)} className={controls}>Next</button>
-            </div>}
-          </> : <p className="text-sm text-slate-500">No neighbourhoods match your search.</p>)}
+        <div className={`grid min-w-0 gap-4 ${compare ? "xl:grid-cols-[minmax(0,1fr)_360px]" : "xl:grid-cols-[minmax(0,1fr)_300px]"}`}>
+          <div className="min-w-0">
+            {error ? (
+              <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+                <p role="status">City records are unavailable. Try again to reload the neighbourhood data.</p>
+                <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                  onClick={() => { setError(false); setAttempt(value => value + 1); }}>Retry</button>
+              </div>
+            ) : !data ? <p role="status" className="mb-3 text-sm">Loading City neighbourhoods…</p>
+              : <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">{filtered.length.toLocaleString('en-CA')} matching records</p>}
+            {mode === 'map' ? (
+              <Suspense fallback={<p role="status">Loading map…</p>}>
+                <BoundaryMap records={mapRecords} selected={selected} compared={compare ? comparison : undefined} onSelect={selectNeighbourhood} onActivitySelect={setActivity} options={options} enabled={enabled} permitYear={permitYear} />
+              </Suspense>
+            ) : data && (filtered.length ? <>
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                <table className="w-full min-w-[520px] text-left text-sm">
+                  <thead className="bg-slate-50 dark:bg-slate-800"><tr>{['Neighbourhood', 'Number', 'Civic ward', 'Planning district'].map(label => (
+                    <th scope="col" key={label} className="px-3 py-2">{label}</th>
+                  ))}</tr></thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                    {filtered.slice(start, start + pageSize).map(record => {
+                      const key = neighbourhoodKey(record);
+                      return <tr key={key} className={key === selected ? 'bg-indigo-50 dark:bg-indigo-950' : ''}>
+                        <td className="px-3 py-2"><button type="button" aria-pressed={key === selected} onClick={() => selectNeighbourhood(key)}
+                          className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300">{neighbourhoodName(record)}</button></td>
+                        <td className="px-3 py-2 tabular-nums">{record.number}</td>
+                        <td className="px-3 py-2">{record.ward || '—'}</td>
+                        <td className="px-3 py-2">{record.district || '—'}</td>
+                      </tr>;
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {filtered.length > pageSize && <div className="mt-2 flex items-center justify-end gap-2 text-xs">
+                <button type="button" disabled={page === 0} onClick={() => setPage(value => value - 1)} className={controls}>Previous</button>
+                <span>{start + 1}–{Math.min(start + pageSize, filtered.length)} of {filtered.length}</span>
+                <button type="button" disabled={start + pageSize >= filtered.length} onClick={() => setPage(value => value + 1)} className={controls}>Next</button>
+              </div>}
+            </> : <p className="text-sm text-slate-500">No neighbourhoods match your search.</p>)}
+          </div>
+          <MapDataPreview title="Neighbourhood preview">
+            {compare && <NeighbourhoodComparison records={comparedRecords} selected={selected} choose={selectNeighbourhood}
+              remove={key => {
+                if (key === selected) selectNeighbourhood('');
+                setComparison(current => current.filter(item => item !== key));
+                setComparisonMessage('');
+              }} />}
+            {compare && comparisonMessage && <p role="status" className="text-sm text-slate-500 dark:text-slate-400">{comparisonMessage}</p>}
+            {activity && <section aria-label="Selected activity" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-semibold">{neighbourhoodLayers[activity.layer].label}</h4>
+                <button type="button" onClick={() => setActivity(null)} className="text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300">Clear</button>
+              </div>
+              <p className="break-words text-sm font-medium">{activity.record.address || activity.record.label || 'City record'}</p>
+              <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-700">
+                {[
+                  ['Name', activity.record.address ? activity.record.label : ''],
+                  ['Neighbourhood', activity.record.neighbourhood],
+                  ['Category', activity.record.category], ['Status', activity.record.status],
+                  ['Date', activity.record.record_date], ['Requests', activity.record.count],
+                ].filter(([, value]) => value != null && value !== '').map(([label, value]) =>
+                  <div key={label} className="flex items-baseline justify-between gap-3 py-1.5">
+                    <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+                    <dd className="break-words text-right font-medium">{value}</dd>
+                  </div>
+                )}
+              </dl>
+            </section>}
+            {activeRecord ? <section aria-label="Selected neighbourhood">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <h4 className="break-words font-semibold">{neighbourhoodName(activeRecord)}</h4>
+                {mode === 'list' && activeRecord.boundary && <button type="button" className={controls} onClick={() => setMode('map')}>Show boundary</button>}
+              </div>
+              <dl className="mt-2 divide-y divide-slate-100 text-sm dark:divide-slate-700">
+                {fields.filter(([, value]) => value).map(([label, value]) => <div key={label} className="flex items-baseline justify-between gap-3 py-1.5">
+                  <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+                  <dd className="break-words text-right font-medium">{value}</dd>
+                </div>)}
+              </dl>
+              {activeRecord.description && <p className="mt-2 text-sm leading-relaxed">{activeRecord.description}</p>}
+              <LocalActivity key={selected} name={activeRecord.name || neighbourhoodName(activeRecord)} />
+            </section> : !activity && <p className="text-sm text-slate-500 dark:text-slate-400">
+              Select a neighbourhood to see its boundary details and local activity.
+            </p>}
+          </MapDataPreview>
         </div>
       </div>
-      {activeRecord && <section id="selected-city-neighbourhood" aria-label="Selected neighbourhood" className="mt-3 scroll-mt-24 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold">{neighbourhoodName(activeRecord)}</h3>
-          {mode === 'list' && activeRecord.boundary && <button type="button" className={controls} onClick={() => setMode('map')}>Show boundary</button>}
-        </div>
-        <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          {fields.filter(([, value]) => value).map(([label, value]) => <div key={label}>
-            <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt><dd>{value}</dd>
-          </div>)}
-        </dl>
-        {activeRecord.description && <p className="mt-2 text-sm">{activeRecord.description}</p>}
-        <LocalActivity key={selected} name={activeRecord.name || neighbourhoodName(activeRecord)} />
-      </section>}
       <a href={source} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300">City of Edmonton neighbourhood dataset</a>
     </section>
   );

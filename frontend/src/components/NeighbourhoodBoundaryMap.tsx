@@ -4,7 +4,7 @@ import { neighbourhoodKey, neighbourhoodName, type CityNeighbourhood } from '../
 import { getMunicipalLayer, type LayerData } from '../api/propertyIntelligence';
 import 'leaflet/dist/leaflet.css';
 
-import { neighbourhoodLayers, type BoundaryStyle, type NeighbourhoodLayer } from './neighbourhoodMapOptions';
+import { neighbourhoodLayers, type BoundaryStyle, type NeighbourhoodActivitySelection, type NeighbourhoodLayer } from './neighbourhoodMapOptions';
 
 const city = L.latLngBounds([53.25, -113.85], [53.77, -113.15]);
 
@@ -34,16 +34,18 @@ function boundaryStyle(record: CityNeighbourhood, options: BoundaryStyle, select
   const category = options.colourBy === 'ward' ? record.ward : options.colourBy === 'district' ? record.district : '';
   const tone = [...category].reduce((hash, character) => (hash * 31 + character.charCodeAt(0)) | 0, 0);
   return {
-    color: selected ? '#123752' : '#f8fbfc', weight: selected ? Math.max(options.stroke, 3) : options.stroke,
+    color: selected ? '#123752' : '#f8fbfc', dashArray: undefined, weight: selected ? Math.max(options.stroke, 3) : options.stroke,
     fillColor: category ? `hsl(${Math.abs(tone) % 360}, 58%, 46%)` : options.colour,
     fillOpacity: selected ? Math.max(options.opacity / 100, .62) : options.opacity / 100,
   };
 }
 
-export default function NeighbourhoodBoundaryMap({ records, selected, onSelect, options, enabled, permitYear }: {
+export default function NeighbourhoodBoundaryMap({ records, selected, compared, onSelect, onActivitySelect, options, enabled, permitYear }: {
   records: CityNeighbourhood[];
   selected: string;
+  compared?: string[];
   onSelect: (key: string) => void;
+  onActivitySelect: (selection: NeighbourhoodActivitySelection) => void;
   options: BoundaryStyle;
   enabled: NeighbourhoodLayer[];
   permitYear: string;
@@ -119,7 +121,10 @@ export default function NeighbourhoodBoundaryMap({ records, selected, onSelect, 
   useEffect(() => {
     for (const [key, { path, record }] of paths.current) {
       const active = key === selected;
-      path.setStyle(boundaryStyle(record, options, active));
+      const inComparison = compared?.includes(key);
+      const normalStyle = boundaryStyle(record, options, active || !!inComparison);
+      if (inComparison && !active) Object.assign(normalStyle, { color: '#b06820', dashArray: '6 4' });
+      path.setStyle(normalStyle);
       path.getElement()?.setAttribute('aria-pressed', String(active));
       if (active) path.bringToFront();
       path.off('mouseover mouseout');
@@ -128,18 +133,23 @@ export default function NeighbourhoodBoundaryMap({ records, selected, onSelect, 
         const info = options.hoverField === 'district' ? record.district : options.hoverField === 'number' ? record.number : record.ward;
         path.bindTooltip(tooltip(neighbourhoodName(record), [info]), { sticky: true });
         path.on('mouseover', () => path.setStyle(boundaryStyle(record, options, true)));
-        path.on('mouseout', () => path.setStyle(boundaryStyle(record, options, active)));
+        path.on('mouseout', () => path.setStyle(normalStyle));
       }
     }
-  }, [selected, records, options]);
+  }, [selected, compared, records, options]);
 
   useEffect(() => {
-    const selectedPath = paths.current.get(selected)?.path;
-    if (selectedPath instanceof L.Polygon) {
-      mapRef.current?.fitBounds(selectedPath.getBounds(), { padding: [22, 22], maxZoom: 15,
+    const area = L.latLngBounds([]);
+    const keys = compared && compared.length > 1 ? [...new Set([...compared, selected])] : [selected];
+    for (const key of keys) {
+      const path = paths.current.get(key)?.path;
+      if (path instanceof L.Polygon) area.extend(path.getBounds());
+    }
+    if (area.isValid()) {
+      mapRef.current?.fitBounds(area, { padding: [22, 22], maxZoom: 15,
         animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches });
     }
-  }, [selected]);
+  }, [selected, compared, records]);
 
   useEffect(() => {
     if (!bounds || !enabled.length) { setLoading(false); setLayers({}); return; }
@@ -176,12 +186,13 @@ export default function NeighbourhoodBoundaryMap({ records, selected, onSelect, 
         onEachFeature: (feature, item) => {
           const record = feature.properties;
           const content = () => tooltip(record.address || record.label || label, [record.neighbourhood, record.category, record.status, record.record_date]);
-          item.bindTooltip(content, { sticky: true }).bindPopup(content);
+          item.bindTooltip(content, { sticky: true });
+          item.on('click', () => onActivitySelect({ layer: key, record }));
         },
       }).addTo(map)];
     });
     return () => overlays.forEach(layer => layer.remove());
-  }, [enabled, layers]);
+  }, [enabled, layers, onActivitySelect]);
 
   return <div className="min-w-0">
     <div className="relative">

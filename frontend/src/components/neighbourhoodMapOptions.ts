@@ -1,3 +1,5 @@
+import type { LayerData } from '../api/propertyIntelligence';
+
 export const neighbourhoodLayers = {
   building: { label: 'Building permits', colour: '#2563eb' },
   development: { label: 'Development permits', colour: '#ea580c' },
@@ -9,3 +11,5 @@ export type NeighbourhoodLayer = keyof typeof neighbourhoodLayers;
 
 export const boundaryDefaults = { colour: '#168897', colourBy: '', opacity: 34, stroke: 1.5, hover: true, hoverField: 'ward' };
 export type BoundaryStyle = typeof boundaryDefaults;
+
+export type NeighbourhoodActivitySelection = { layer: NeighbourhoodLayer; record: LayerData['features'][number]['properties'] };
