@@ -151,6 +151,8 @@ class PropertyLayerView(APIView):
             })
 
         if key in ("building", "development"):
+            if neighbourhood := request.query_params.get("neighbourhood", "").strip()[:200]:
+                records = records.filter(Q(neighbourhood__iexact=neighbourhood) | Q(neighbourhood=neighbourhood.upper()))
             try:
                 start, end = (date.fromisoformat(request.query_params[name]) if request.query_params.get(name) else None
                               for name in ("start", "end"))
@@ -336,6 +338,9 @@ class MunicipalAnalyticsView(APIView):
         })
 
 
+NEIGHBOURHOOD_PREVIEW_SIZE = 6
+
+
 class MunicipalNeighbourhoodView(APIView):
     permission_classes = [HasPortalAccess]
 
@@ -346,6 +351,22 @@ class MunicipalNeighbourhoodView(APIView):
 
         states = snapshots()
         matches = Q(neighbourhood__iexact=name) | Q(neighbourhood=name.upper())
+        if permit := request.query_params.get("permit"):
+            try:
+                offset = int(request.query_params.get("offset", "0"))
+                if permit not in ("building", "development") or not 0 <= offset <= 10000000:
+                    raise ValueError
+            except ValueError:
+                return Response({"detail": "Invalid permit page."}, status=400)
+            if permit not in states:
+                return Response({"detail": "No published permit snapshot is available."}, status=503)
+            records = live_records(permit, states).filter(matches).order_by(F("record_date").desc(nulls_last=True), "-pk")
+            page_size = 24
+            page = list(records[offset:offset + page_size + 1])
+            return Response({
+                "records": [record_summary(row) for row in page[:page_size]],
+                "next_offset": offset + page_size if len(page) > page_size else None,
+            })
         sections = {}
         for key in ("historic", "renewal", "building", "development"):
             records = live_records(key, states).filter(matches)
@@ -353,7 +374,7 @@ class MunicipalNeighbourhoodView(APIView):
             if key in ("historic", "renewal"):
                 latest = latest.select_related("city_data")
             items = []
-            for row in latest[:6]:
+            for row in latest[:NEIGHBOURHOOD_PREVIEW_SIZE]:
                 item = record_summary(row)
                 source = getattr(row, "city_data", None)
                 if source and key == "renewal":

@@ -40,7 +40,7 @@ function boundaryStyle(record: CityNeighbourhood, options: BoundaryStyle, select
   };
 }
 
-export default function NeighbourhoodBoundaryMap({ records, selected, compared, onSelect, onActivitySelect, options, enabled, permitYear }: {
+export default function NeighbourhoodBoundaryMap({ records, selected, compared, onSelect, onActivitySelect, options, enabled, permitYear, permitNeighbourhood }: {
   records: CityNeighbourhood[];
   selected: string;
   compared?: string[];
@@ -48,6 +48,7 @@ export default function NeighbourhoodBoundaryMap({ records, selected, compared, 
   onActivitySelect: (selection: NeighbourhoodActivitySelection) => void;
   options: BoundaryStyle;
   enabled: NeighbourhoodLayer[];
+  permitNeighbourhood: string;
   permitYear: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -155,7 +156,8 @@ export default function NeighbourhoodBoundaryMap({ records, selected, compared, 
     if (!bounds || !enabled.length) { setLoading(false); setLayers({}); return; }
     const request = new AbortController();
     setLoading(true);
-    const period = permitYear ? { start: `${permitYear}-01-01`, end: `${permitYear}-12-31` } : {};
+    const period: Record<string, string> = permitYear ? { start: `${permitYear}-01-01`, end: `${permitYear}-12-31` } : {};
+    if (permitNeighbourhood) period.neighbourhood = permitNeighbourhood;
     Promise.all(enabled.map(async key => {
       try {
         const data = await getMunicipalLayer(key, bounds, key === 'building' || key === 'development' ? period : {}, request.signal);
@@ -167,7 +169,7 @@ export default function NeighbourhoodBoundaryMap({ records, selected, compared, 
       setLoading(false);
     });
     return () => request.abort();
-  }, [bounds, enabled, permitYear, retry]);
+  }, [bounds, enabled, permitYear, permitNeighbourhood, retry]);
 
   useEffect(() => {
     const map = mapRef.current;
