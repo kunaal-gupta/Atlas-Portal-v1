@@ -55,10 +55,11 @@ const routes: Record<string, React.ComponentType> = {
 
 const navigation: NavigationGroup[] = [
   { name: 'The Numbers', links: [['Market','/the-numbers/market/'],['City Intelligence','/the-numbers/market/city-intelligence/'],['Agent','/the-numbers/agent/'],['Firm','/the-numbers/firm/'],['Calculators','/the-numbers/calculators/']].map(([name,path]) => ({name,path})) },
-  { name: 'Property Intelligence', links: [
-    { name: 'Interactive Map', path: '/property-intelligence/' },
-    { name: 'Property Lookup', path: '/property-intelligence/?tab=lookup' },
-    { name: 'Development Analytics', path: '/property-intelligence/?tab=analytics' },
+  { name: 'Property intelligence', links: [
+    { name: 'Map explorer', path: '/property-intelligence/' },
+    { name: 'Data explorer', path: '/property-intelligence/?tab=data' },
+    { name: 'Property lookup', path: '/property-intelligence/?tab=lookup' },
+    { name: 'Development analytics', path: '/property-intelligence/?tab=analytics' },
   ] },
   { name: 'Training', links: [['New Agent','/training/new-agent/'],['New Construction','/training/new-construction/'],['On-Going','/training/on-going/']].map(([name,path]) => ({name,path})) },
   { name: 'Resources', links: [['Trade Partners','/resources/trade-partners/'],['Condo','/resources/condo/'],['General','/resources/general/'],['Tips','/resources/tips/'],['News & Events','/resources/news-and-events/'],['Calendar','/resources/calendar/']].map(([name,path]) => ({name,path})) },

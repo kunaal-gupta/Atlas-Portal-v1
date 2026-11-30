@@ -179,6 +179,45 @@ class PropertyIntelligenceTests(TestCase):
         self.assertEqual(record["properties"]["count"], 1)
         self.assertNotIn("12 Main", str(body))
 
+    def test_data_explorer_reads_published_rows_and_streams_filtered_exports(self):
+        dataset = DATASETS["building"]
+        self.seed("building")
+        state = MunicipalSnapshot.objects.get(dataset="building")
+        for index in range(27):
+            row = dataset.table.objects.create(generation=state.generation, source_id=f"public-{index}")
+            dataset.source_table.objects.create(atlas_record=row, city_address=f"Main Street {index:02}", construction_value=index)
+        staged = dataset.table.objects.create(generation=uuid4(), source_id="staged")
+        dataset.source_table.objects.create(atlas_record=staged, city_address="Staged record", construction_value=100)
+        url = "/api/property-intelligence/data/building/"
+        self.assertIn(self.client.get(url).status_code, (401, 403))
+        self.client.force_authenticate(self.user)
+        filters = {"q": "Main Street", "columns": "address,construction_value", "sort": "-construction_value"}
+        first = self.client.get(url, filters).json()
+        self.assertTrue(first["has_next"])
+        self.assertEqual(len(first["results"]), 25)
+        self.assertEqual(first["results"][0]["values"]["address"], "Main Street 26")
+        self.assertEqual(len(self.client.get(url, {**filters, "page": 2}).json()["results"]), 2)
+        self.assertEqual(self.client.get(url, {"filter_construction_value": "26"}).json()["results"][0]["values"]["address"], "Main Street 26")
+        self.assertEqual(self.client.get(url, {"sort": "raw"}).status_code, 400)
+        for kind in ("csv", "excel"):
+            response = self.client.get(url, {**filters, "export": kind})
+            exported = b"".join(response.streaming_content).decode()
+            self.assertIn("Main Street 00", exported)
+            self.assertNotIn("Staged record", exported)
+        self.client.force_login(self.admin)
+        admin_url = reverse("admin:content_citybuildingdata_changelist")
+        self.assertContains(self.client.get(admin_url), "Main Street 26")
+        self.assertNotContains(self.client.get(admin_url), "Staged record")
+
+    def test_permit_map_filters_apply_before_returning_records(self):
+        self.client.force_authenticate(self.user)
+        self.seed("building", status="Approved", record_date=date(2025, 3, 1))
+        url = "/api/property-intelligence/layers/building/"
+        params = {"start": "2025-01-01", "end": "2025-03-31", "status": "approved", "radius": "500", "center": "53.5,-113.5"}
+        self.assertEqual(len(self.client.get(url, params).json()["features"]), 1)
+        self.assertFalse(self.client.get(url, {**params, "center": "53.55,-113.5"}).json()["features"])
+        self.assertEqual(self.client.get(url, {**params, "end": "2024-01-01"}).status_code, 400)
+
     def test_admin_monitor_lists_datasets_and_can_queue_refresh(self):
         self.client.force_login(self.admin)
         url = reverse("admin:content_municipalsnapshot_changelist")

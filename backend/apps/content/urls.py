@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from .city_data import EdmontonDataView
 from .neighbourhood_data import EdmontonNeighbourhoodsView
+from .municipal_explorer import MunicipalExplorerView
 from .property_intelligence import (
     MunicipalAnalyticsView, MunicipalLookupView, MunicipalPropertyView,
     PropertyIntelligenceView, PropertyLayerView,
@@ -21,6 +22,7 @@ router.register("documents", DocumentViewSet, basename="document")
 urlpatterns = [
     path("property-intelligence/", PropertyIntelligenceView.as_view()),
     path("property-intelligence/layers/<str:key>/", PropertyLayerView.as_view()),
+    path("property-intelligence/data/<str:key>/", MunicipalExplorerView.as_view()),
     path("property-intelligence/lookup/", MunicipalLookupView.as_view()),
     path("property-intelligence/records/<str:key>/<int:pk>/", MunicipalPropertyView.as_view()),
     path("property-intelligence/analytics/", MunicipalAnalyticsView.as_view()),
