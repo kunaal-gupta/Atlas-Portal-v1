@@ -242,6 +242,26 @@ function AssessmentSelectionPreview({ selection, clear }: { selection: Assessmen
   </section>;
 }
 
+function NeighbourhoodPropertyList({ name, points, choose }: {
+  name: string; points: AssessmentPoint[]; choose: (point: AssessmentPoint) => void;
+}) {
+  return <section aria-label={`Properties in ${name}`}>
+    <h4 className="mb-1 text-sm font-semibold">Properties in {name}</h4>
+    {points.length ? <ul className="divide-y divide-slate-100 dark:divide-slate-700">
+      {points.map((point, index) => <li key={`${point.account_number ?? point.address ?? 'assessment'}:${index}`}>
+        <button type="button" onClick={() => choose(point)}
+          className="flex w-full items-baseline justify-between gap-2 rounded-md px-2 py-2 text-left text-xs hover:bg-slate-100 focus-visible:bg-slate-100 dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">
+          <span className="min-w-0 break-words font-medium">
+            {point.address || 'Address unavailable'}
+            {point.suite && <span className="block font-normal text-slate-500 dark:text-slate-400">Suite {point.suite}</span>}
+          </span>
+          {point.value != null && <span className="shrink-0 tabular-nums text-slate-600 dark:text-slate-300">{money.format(Number(point.value))}</span>}
+        </button>
+      </li>)}
+    </ul> : <p className="text-sm text-slate-500 dark:text-slate-400">No properties match the current filters in this map area.</p>}
+  </section>;
+}
+
 export default function AssessmentMap({ preview, onSelect, renderProperty }: {
   preview: ReactNode; onSelect: () => void; renderProperty: (point: AssessmentPoint) => ReactNode;
 }) {
@@ -384,6 +404,7 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
   const hoveredPoint = view === 'Map' && options.hover && (options.aggregation === 'none' || options.aggregation === 'clusters') ? hovered : null;
   const point = selection?.kind === 'property' ? selection.point : selection ? null : hoveredPoint;
   const property = point ? renderProperty(point) : null;
+  const showPropertyList = neighbourhood && result && !selection && !preview;
 
   const load = (nextFilters = filters) => {
     if (!neighbourhood) return;
@@ -513,10 +534,12 @@ export default function AssessmentMap({ preview, onSelect, renderProperty }: {
           <MapDataPreview title="Assessment preview" fitParent>
             {property ? <section aria-label="Map property details" className="space-y-2">
               {selection && <button type="button" className="text-sm font-semibold text-indigo-700 dark:text-indigo-300"
-                onClick={() => { setSelection(null); setHovered(null); }}>Clear selection</button>}
+                onClick={() => { setSelection(null); setHovered(null); }}>{neighbourhood && result ? 'Back to properties' : 'Clear selection'}</button>}
               {property}
             </section> : selection ? <AssessmentSelectionPreview selection={selection} clear={() => setSelection(null)} />
-              : preview ?? (view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">{neighbourhood ? 'Hover over a property for a preview or click to keep its details open.' : 'Select a neighbourhood or search for an address.'}</p>)}
+              : preview ?? (!showPropertyList && view === 'Map' && options.aggregation !== 'heat' && <p className="text-sm text-slate-500 dark:text-slate-400">{neighbourhood ? 'Hover over a property for a preview or click to keep its details open.' : 'Select a neighbourhood or search for an address.'}</p>)}
+            {showPropertyList && <NeighbourhoodPropertyList name={neighbourhoodName(neighbourhood)} points={result.points}
+              choose={point => select({ kind: 'property', point })} />}
           </MapDataPreview>
         </div>
       </div>
