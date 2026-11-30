@@ -2,7 +2,7 @@ import { Building2, LoaderCircle, Search } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { getAddressContext, getCityData, type AssessmentPoint, type CityResult, type CityRow } from '../../api/cityData';
 import { NeighbourhoodRecordDialog } from '../../components/NeighbourhoodRecords';
-import AssessmentHistory from '../../components/AssessmentHistory';
+import AssessmentHistory, { currentAssessment } from '../../components/AssessmentHistory';
 import PageHeader from '../../components/shared/PageHeader';
 
 const AssessmentMap = lazy(() => import('../../components/AssessmentMap'));
@@ -98,7 +98,7 @@ function PendingPropertyFields({ labels }: { labels: string[] }) {
 
 const contextFieldLabels = ['Zoning bylaws', 'Zoning overlays', 'Lot size', 'Gross building area', 'Year built', 'Secondary suite permits'];
 
-function MapPropertyResults({ point }: { point: AssessmentPoint }) {
+function MapPropertyResults({ point, year }: { point: AssessmentPoint; year?: string | null }) {
   const [lookup, setLookup] = useState<Lookup>();
   const row: CityRow = {
     address: point.address ?? null, account_number: point.account_number ?? null, suite: point.suite ?? null,
@@ -127,7 +127,7 @@ function MapPropertyResults({ point }: { point: AssessmentPoint }) {
     return () => { window.clearTimeout(timer); request.abort(); };
   }, [point]);
   return <>
-    <PropertySearchResults lookup={{ ...lookup, assessment: { source_url: 'https://data.edmonton.ca/d/q7d6-ambg', records: [row] } }} />
+    <PropertySearchResults lookup={{ ...lookup, assessment: { source_url: 'https://data.edmonton.ca/d/q7d6-ambg', year, records: [row] } }} />
     {!lookup && <PendingPropertyFields labels={contextFieldLabels} />}
   </>;
 }
@@ -243,7 +243,8 @@ function PropertySearchResults({ lookup }: { lookup: Lookup }) {
             })}
           </dl>)}
         </div>}
-        {accounts.map(account => <AssessmentHistory key={account} scope="account" value={account} showAvailable />)}
+        {accounts.map(account => <AssessmentHistory key={account} scope="account" value={account} showAvailable
+          current={currentAssessment(lookup.assessment?.year, lookup.assessment?.records?.find(row => row.account_number === account)?.value)} />)}
       </div>;
     })}
     {links.size > 0 && <details className="text-xs text-slate-500 dark:text-slate-400">
@@ -298,8 +299,8 @@ export default function CityIntelligencePage() {
       </section>
 
       <Suspense fallback={<p role="status" className={card}>Loading assessment map…</p>}>
-        <AssessmentMap onSelect={clearLookup} renderProperty={point => point.address
-          ? <MapPropertyResults key={JSON.stringify([point.account_number, point.address, point.suite, point.lat, point.lng])} point={point} />
+        <AssessmentMap onSelect={clearLookup} renderProperty={(point, year) => point.address
+          ? <MapPropertyResults key={JSON.stringify([point.account_number, point.address, point.suite, point.lat, point.lng])} point={point} year={year} />
           : null} preview={(searching || lookup) ? <section aria-label="Address search results" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
             <h4 className="text-sm font-semibold">Address search results</h4>
             {lookup && (!searching || Object.values(lookup).some(result => result?.records?.length)) && <PropertySearchResults lookup={lookup} />}
