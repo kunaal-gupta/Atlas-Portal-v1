@@ -1,7 +1,7 @@
 import type { MultiPolygon, Polygon } from 'geojson';
 import { getJson } from './http';
 
-export type CitySource = 'assessment' | 'property' | 'building' | 'development';
+export type CitySource = 'assessment' | 'building' | 'development';
 export type CityRow = Record<string, string | number | boolean | null>;
 export type CityResult = {
   source_url: string;
@@ -24,7 +24,6 @@ export const getAddressContext = (address: string, signal?: AbortSignal) =>
 
 export const citySourceLabels: Record<CitySource, string> = {
   assessment: 'Property assessment',
-  property: 'Property information',
   building: 'Building permits',
   development: 'Development permits',
 };

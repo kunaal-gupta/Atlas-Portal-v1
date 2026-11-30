@@ -72,11 +72,8 @@ function civicAddress(record: CityRow) {
     .replace(/^(?:BSMT|BASEMENT)(?: SUITE)? (?=\d)/, '');
 }
 
-async function loadContext(address: string, signal?: AbortSignal) {
-  const context = await getAddressContext(address, signal).catch(() => ({ parcels: null, property: null, suites: null }));
-  if (signal?.aborted || context.property?.records?.length) return context;
-  const property = await getCityData('property', 'lookup', { address }, signal).catch(() => context.property);
-  return { ...context, property };
+function loadContext(address: string, signal?: AbortSignal) {
+  return getAddressContext(address, signal).catch(() => ({ parcels: null, property: null, suites: null }));
 }
 
 function PendingPropertyFields({ labels }: { labels: string[] }) {
