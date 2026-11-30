@@ -78,3 +78,48 @@ export function calculateCommission(input: CommissionInput) {
 
 export const mortgageDefaults: MortgageInput = { price: 500000, downPayment: 100000, rate: 4.5, amortizationYears: 25, termYears: 5, frequency: 'monthly', compounding: 'semiannual', insurancePremium: 0, extraMonthly: 0, propertyTaxAnnual: 3600, homeInsuranceAnnual: 1200, condoMonthly: 0, utilitiesMonthly: 200 };
 export const commissionDefaults: CommissionInput = { salePrice: 500000, mode: 'tiered', flatRate: 5, threshold: 100000, firstRate: 7, remainingRate: 3, taxRate: 5, listingShare: 50, agentSide: 'listing', agentShare: 85, referralRate: 0, brokerageFee: 0, agentExpenses: 0, mortgagePayoff: 300000, closingCosts: 2000 };
+
+export type SellerProceedsInput = {
+  salePrice: number;
+  commission: number;
+  taxRate: number;
+  mortgagePayoff: number;
+  legalFees: number;
+  otherCosts: number;
+};
+
+export function calculateSellerProceeds(input: SellerProceedsInput) {
+  range(input.salePrice, 1, 1e10, 'Sale price');
+  range(input.commission, 0, 1e10, 'Commission');
+  range(input.taxRate, 0, 100, 'Tax rate');
+  range(input.mortgagePayoff, 0, 1e10, 'Mortgage payoff');
+  range(input.legalFees, 0, 1e10, 'Legal fees');
+  range(input.otherCosts, 0, 1e10, 'Other seller costs');
+  const commissionTax = input.commission * input.taxRate / 100;
+  const deductions = input.commission + commissionTax + input.mortgagePayoff + input.legalFees + input.otherCosts;
+  return { commissionTax, deductions, net: input.salePrice - deductions };
+}
+
+export function calculateGST(price: number, rate: number, included: boolean) {
+  range(price, 0, 1e10, 'Price');
+  range(rate, 0, 100, 'GST rate');
+  const fraction = rate / 100;
+  const tax = included ? price * fraction / (1 + fraction) : price * fraction;
+  return { tax, beforeTax: included ? price - tax : price, total: included ? price : price + tax };
+}
+
+export function calculatePricePerSquareFoot(price: number, area: number) {
+  range(price, 1, 1e10, 'Price');
+  range(area, 0.01, 1e8, 'Floor area');
+  return price / area;
+}
+
+export function calculateDownPayment(price: number, percent: number) {
+  range(price, 1, 1e10, 'Purchase price');
+  range(percent, 0, 100, 'Planned down payment percentage');
+  const minimum = price < 1500000
+    ? Math.min(price, 500000) * 0.05 + Math.max(0, price - 500000) * 0.10
+    : price * 0.20;
+  const planned = price * percent / 100;
+  return { minimum, planned, baseMortgage: price - planned, shortfall: Math.max(0, minimum - planned) };
+}

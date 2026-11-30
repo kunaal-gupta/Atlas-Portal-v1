@@ -1,7 +1,7 @@
-import { Calculator, Download, Info, Wallet } from 'lucide-react';
-import { useContext, useId, useRef, useState } from 'react';
+import { Calculator, Download, House, Info, Percent, ReceiptText, Ruler, Wallet } from 'lucide-react';
+import { useContext, useId, useRef, useState, type ReactNode } from 'react';
 import { CategorySectionContext } from '../../components/shared/CategoryOverview';
-import { calculateCommission, calculateMortgage, mortgageDefaults, commissionDefaults, type CommissionInput, type MortgageInput, type PaymentFrequency } from '../../lib/calculators';
+import { calculateCommission, calculateMortgage, calculateDownPayment, calculateGST, calculatePricePerSquareFoot, calculateSellerProceeds, mortgageDefaults, commissionDefaults, type CommissionInput, type MortgageInput, type PaymentFrequency, type SellerProceedsInput } from '../../lib/calculators';
 
 const money = (value: number) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 2 }).format(value);
 const panel = 'min-w-0 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 sm:p-5';
@@ -63,14 +63,181 @@ function CommissionCalculator() {
     </>}</section>
   </div>;
 }
+type Estimate = { result: string; rows?: { label: string; value: string }[]; note?: string };
+
+function EstimatePanel({ title, label, calculate, children }: {
+  title: string;
+  label: string;
+  calculate: () => Estimate;
+  children: ReactNode;
+}) {
+  let estimate: Estimate | undefined;
+  let error = '';
+  try { estimate = calculate(); }
+  catch (reason) { error = reason instanceof Error ? reason.message : 'Review your inputs.'; }
+
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+      <section className={panel}>
+        <h2 className="mb-4 text-xl font-semibold">{title}</h2>
+        <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+      </section>
+      <section aria-label={label} className={panel}>
+        {error ? <p role="alert" className="text-sm">{error}</p> : estimate && <>
+          <div className="rounded-lg bg-indigo-50 p-4 dark:bg-indigo-950">
+            <h2 className="text-sm font-semibold text-indigo-800 dark:text-indigo-200">{label}</h2>
+            <p className="mt-1 text-3xl font-bold tabular-nums [overflow-wrap:anywhere]">{estimate.result}</p>
+          </div>
+          {estimate.rows && <dl className="mt-3 divide-y divide-slate-100 dark:divide-slate-700">
+            {estimate.rows.map(row => <Row key={row.label} {...row} />)}
+          </dl>}
+          {estimate.note && <p className="mt-3 text-xs leading-5 text-slate-600 dark:text-slate-300">{estimate.note}</p>}
+        </>}
+      </section>
+    </div>
+  );
+}
+
+const sellerFields: { name: keyof SellerProceedsInput; label: string }[] = [
+  { name: 'salePrice', label: 'Sale price ($)' },
+  { name: 'commission', label: 'Total commission before tax ($)' },
+  { name: 'taxRate', label: 'GST / HST on commission (%)' },
+  { name: 'mortgagePayoff', label: 'Mortgage payout ($)' },
+  { name: 'legalFees', label: 'Legal and discharge fees ($)' },
+  { name: 'otherCosts', label: 'Other seller costs ($)' },
+];
+
+function SellerCalculator() {
+  const [values, setValues] = useState<SellerProceedsInput>({
+    salePrice: 500000, commission: 19000, taxRate: 5, mortgagePayoff: 300000, legalFees: 1500, otherCosts: 500,
+  });
+  return <EstimatePanel title="Seller costs" label="Estimated seller net proceeds" calculate={() => {
+    const result = calculateSellerProceeds(values);
+    return {
+      result: money(result.net),
+      rows: [
+        { label: 'GST / HST on commission', value: money(result.commissionTax) },
+        { label: 'Total deductions', value: money(result.deductions) },
+      ],
+      note: result.net < 0 ? 'Estimated deductions exceed the sale price. Confirm the cash shortfall with the seller’s lawyer.'
+        : 'Include lender penalties, adjustments, and any other amounts payable at closing in your cost estimates.',
+    };
+  }}>
+    {sellerFields.map(({ name, label }) => <NumberField key={name} label={label} value={values[name]}
+      onChange={value => setValues(current => ({ ...current, [name]: value }))} />)}
+  </EstimatePanel>;
+}
+
+function GSTCalculator() {
+  const [price, setPrice] = useState(500000);
+  const [rate, setRate] = useState(5);
+  const [included, setIncluded] = useState(false);
+  return <EstimatePanel title="GST assumptions" label="Estimated GST" calculate={() => {
+    const result = calculateGST(price, rate, included);
+    return {
+      result: money(result.tax),
+      rows: [{ label: 'Price before GST', value: money(result.beforeTax) }, { label: 'Price including GST', value: money(result.total) }],
+      note: 'The default rate is Alberta’s 5% GST. Use this for a taxable price. Confirm whether GST applies and whether the builder’s quote includes any rebates or adjustments.',
+    };
+  }}>
+    <NumberField label="Quoted price ($)" value={price} onChange={setPrice} />
+    <NumberField label="GST rate (%)" value={rate} onChange={setRate} max={100} />
+    <label className="text-sm font-medium sm:col-span-2">Price basis
+      <select value={included ? 'included' : 'excluded'} onChange={event => setIncluded(event.target.value === 'included')} className={inputStyle}>
+        <option value="excluded">GST is extra</option><option value="included">GST is already included</option>
+      </select>
+    </label>
+  </EstimatePanel>;
+}
+
+function SquareFootCalculator() {
+  const [price, setPrice] = useState(500000);
+  const [area, setArea] = useState(1800);
+  return <EstimatePanel title="Property comparison" label="Price per square foot" calculate={() => ({
+    result: `${money(calculatePricePerSquareFoot(price, area))} / sq. ft.`,
+    note: 'To compare properties, use floor areas measured on the same basis and prices with the same tax treatment.',
+  })}>
+    <NumberField label="Property price ($)" value={price} onChange={setPrice} />
+    <NumberField label="Floor area (sq. ft.)" value={area} onChange={setArea} min={0.01} />
+  </EstimatePanel>;
+}
+
+function DownPaymentCalculator() {
+  const [price, setPrice] = useState(500000);
+  const [percent, setPercent] = useState(10);
+  return <EstimatePanel title="Purchase assumptions" label="Estimated minimum down payment" calculate={() => {
+    const result = calculateDownPayment(price, percent);
+    return {
+      result: money(result.minimum),
+      rows: [
+        { label: 'Planned down payment', value: money(result.planned) },
+        ...(result.shortfall > 0.005 ? [{ label: 'Additional down payment needed', value: money(result.shortfall) }] : []),
+        { label: 'Mortgage at planned down payment, before insurance', value: money(result.baseMortgage) },
+      ],
+      note: 'The Canadian minimum is 5% on the first $500,000 and 10% on the remainder below $1.5 million. At $1.5 million or above, the estimate uses 20%. Lenders may require more.',
+    };
+  }}>
+    <NumberField label="Purchase price ($)" value={price} onChange={setPrice} />
+    <NumberField label="Planned down payment (%)" value={percent} onChange={setPercent} max={100} />
+  </EstimatePanel>;
+}
+
+const calculatorTabs = [
+  { id: 'mortgage', label: 'Mortgage', icon: Calculator, View: MortgageCalculator },
+  { id: 'commission', label: 'Commission', icon: Wallet, View: CommissionCalculator },
+  { id: 'seller-net-proceeds', label: 'Seller net proceeds', icon: ReceiptText, View: SellerCalculator },
+  { id: 'gst', label: 'GST estimate', icon: Percent, View: GSTCalculator },
+  { id: 'price-per-square-foot', label: 'Price per sq. ft.', icon: Ruler, View: SquareFootCalculator },
+  { id: 'down-payment', label: 'Down payment', icon: House, View: DownPaymentCalculator },
+] as const;
+
 export default function CalculatorsPage() {
   const embedded = useContext(CategorySectionContext);
   const Heading = embedded ? 'h2' : 'h1';
-  const [tab, setTab] = useState<'mortgage' | 'commission'>(() => new URLSearchParams(window.location.search).get('calculator') === 'commission' ? 'commission' : 'mortgage');
+  const [selected, setSelected] = useState(() => {
+    const requested = new URLSearchParams(window.location.search).get('calculator');
+    const index = calculatorTabs.findIndex(item => item.id === requested);
+    return index < 0 ? 0 : index;
+  });
+  const id = useId();
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  return <div className="mx-auto max-w-[1400px] px-5 py-6 lg:px-10"><header className="mb-5"><p className="mb-2 text-xs font-semibold uppercase text-indigo-700 dark:text-indigo-300">Agent toolkit</p><Heading className={`${embedded ? 'text-2xl' : 'text-3xl'} font-bold tracking-tight`}>Mortgage & commission calculators</Heading><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500 dark:text-slate-400">Build a client scenario, compare payment options, and understand transaction costs. All calculations run in your browser; figures are not saved.</p></header>
-    <div role="tablist" aria-label="Calculator type" className="mb-5 flex flex-wrap gap-2" onKeyDown={event => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) { event.preventDefault(); const index = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : tab === 'mortgage' ? 1 : 0; setTab(index === 0 ? 'mortgage' : 'commission'); tabs.current[index]?.focus(); } }}>{(['mortgage', 'commission'] as const).map((name, index) => <button key={name} ref={element => { tabs.current[index] = element; }} id={`${name}-tab`} role="tab" aria-selected={tab === name} aria-controls={`${name}-panel`} tabIndex={tab === name ? 0 : -1} onClick={() => setTab(name)} className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold ${tab === name ? 'bg-indigo-600 text-white' : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}>{index === 0 ? <Calculator className="h-4 w-4" /> : <Wallet className="h-4 w-4" />}{index === 0 ? 'Mortgage' : 'Commission'}</button>)}</div>
-    <div role="tabpanel" id="mortgage-panel" aria-labelledby="mortgage-tab" hidden={tab !== 'mortgage'}><MortgageCalculator /></div><div role="tabpanel" id="commission-panel" aria-labelledby="commission-tab" hidden={tab !== 'commission'}><CommissionCalculator /></div>
-    <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-slate-500"><Info className="mt-0.5 h-4 w-4 shrink-0" />Planning estimates in Canadian dollars. These tools do not determine lender approval, insurance eligibility, or a required commission rate.</p>
-  </div>;
+
+  return (
+    <div className="mx-auto max-w-[1400px] px-5 py-6 lg:px-10">
+      <header className="mb-5">
+        <Heading className={`${embedded ? 'text-2xl' : 'text-3xl'} font-bold tracking-tight`}>Real estate calculators</Heading>
+        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Compare purchase, financing, and selling costs. Calculations run in your browser.</p>
+      </header>
+      <div role="tablist" aria-label="Calculator type" className="mb-5 flex flex-wrap gap-2" onKeyDown={event => {
+        const count = calculatorTabs.length;
+        let next: number;
+        if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = count - 1;
+        else if (event.key === 'ArrowRight') next = (selected + 1) % count;
+        else if (event.key === 'ArrowLeft') next = (selected + count - 1) % count;
+        else return;
+        event.preventDefault();
+        setSelected(next);
+        tabs.current[next]?.focus();
+      }}>
+        {calculatorTabs.map(({ id: name, label, icon: Icon }, index) => (
+          <button key={name} ref={element => { tabs.current[index] = element; }} type="button"
+            id={`${id}-${name}-tab`} role="tab" aria-selected={selected === index}
+            aria-controls={`${id}-${name}-panel`} tabIndex={selected === index ? 0 : -1}
+            onClick={() => setSelected(index)}
+            className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold ${selected === index ? 'bg-indigo-600 text-white' : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}>
+            <Icon aria-hidden="true" className="h-4 w-4" />{label}
+          </button>
+        ))}
+      </div>
+      {calculatorTabs.map(({ id: name, View }, index) => (
+        <div key={name} role="tabpanel" id={`${id}-${name}-panel`} aria-labelledby={`${id}-${name}-tab`} hidden={selected !== index}>
+          <View />
+        </div>
+      ))}
+      <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-slate-500">
+        <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />Planning estimates in Canadian dollars. Confirm actual rates, fees, and eligibility with the appropriate provider.
+      </p>
+    </div>
+  );
 }
