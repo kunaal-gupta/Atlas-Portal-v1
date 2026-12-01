@@ -7,6 +7,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .admin_access import is_atlas_admin
 from .models import WorkspaceEntry, TrainingProgress, SupportRequest, SupportUpdate
 from .permissions import HasPortalAccess
 
@@ -110,7 +111,7 @@ class UpdateOutput(serializers.ModelSerializer):
 
 def visible_requests(user):
     items = SupportRequest.objects.select_related('requester')
-    return items if user.is_superuser else items.filter(requester=user)
+    return items if is_atlas_admin(user) else items.filter(requester=user)
 
 
 class SupportListView(APIView):
@@ -148,7 +149,7 @@ class SupportDetailView(APIView):
         serializer = Input(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if 'status' in data and not request.user.is_superuser:
+        if 'status' in data and not is_atlas_admin(request.user):
             return Response({'detail': 'Only support administrators can change status.'}, status=403)
         if not data['message'] and ('status' not in data or data['status'] == ticket.status):
             return Response({'detail': 'Add a message or change the status.'}, status=400)
