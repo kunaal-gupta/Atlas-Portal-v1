@@ -10,7 +10,7 @@ from django.urls import path
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from .admin_access import OWNER_EMAIL_DIGEST, email_digest, is_atlas_owner
+from .admin_access import is_atlas_owner, is_owner_email
 from .forms import DocumentAdminForm, FolderImportForm
 from .models import (
     Agent,
@@ -29,22 +29,22 @@ from .models import (
 class AtlasUserAdmin(UserAdmin):
     def has_change_permission(self, request, obj=None):
         return super().has_change_permission(request, obj) and (
-            obj is None or email_digest(obj.email) != OWNER_EMAIL_DIGEST or is_atlas_owner(request.user)
+            obj is None or not is_owner_email(obj.email) or is_atlas_owner(request.user)
         )
 
     def has_delete_permission(self, request, obj=None):
         return super().has_delete_permission(request, obj) and (
-            obj is None or email_digest(obj.email) != OWNER_EMAIL_DIGEST or is_atlas_owner(request.user)
+            obj is None or not is_owner_email(obj.email) or is_atlas_owner(request.user)
         )
 
     def save_model(self, request, obj, form, change):
-        if email_digest(obj.email) == OWNER_EMAIL_DIGEST and not is_atlas_owner(request.user):
+        if is_owner_email(obj.email) and not is_atlas_owner(request.user):
             raise PermissionDenied
         super().save_model(request, obj, form, change)
 
     def delete_queryset(self, request, queryset):
         if not is_atlas_owner(request.user) and any(
-            email_digest(email) == OWNER_EMAIL_DIGEST for email in queryset.values_list("email", flat=True)
+            is_owner_email(email) for email in queryset.values_list("email", flat=True)
         ):
             raise PermissionDenied
         super().delete_queryset(request, queryset)

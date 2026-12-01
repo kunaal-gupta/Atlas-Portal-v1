@@ -45,6 +45,7 @@ class AtlasAdminSite(AdminSite):
     site_title = "Atlas Admin"
     index_title = "Operations dashboard"
     index_template = "admin/atlas_dashboard.html"
+    login_template = "admin/atlas_login.html"
 
     def has_permission(self, request):
         return super().has_permission(request) and is_atlas_admin(request.user)

@@ -1,8 +1,13 @@
+from importlib import import_module
 from io import BytesIO
+import re
+from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import TestCase
 from django.urls import reverse
 from openpyxl import Workbook
@@ -71,6 +76,44 @@ class RosterAdminTests(TestCase):
         self.assertFalse(former.is_staff)
         self.client.force_login(former)
         self.assertEqual(self.client.get(reverse("admin:index")).status_code, 302)
+
+    @patch("apps.content.admin_access.OWNER_SIGN_IN_EMAIL", "existing-owner@example.test")
+    @patch("apps.content.roster.OWNER_SIGN_IN_EMAIL", "existing-owner@example.test")
+    def test_upload_reuses_the_existing_owner_login_for_the_roster_alias(self):
+        owner = self.users.objects.create_superuser(username="existing-owner", email="existing-owner@example.test")
+        self.client.force_login(owner)
+        upload = workbook(["Office"], ["Owner", None, OWNER], ["George", None, GEORGE])
+        self.assertRedirects(self.client.post(reverse("admin:roster_upload"), {"workbook": upload}), reverse("admin:index"))
+        self.assertCountEqual(
+            self.users.objects.filter(is_superuser=True).values_list("email", flat=True),
+            [owner.email, GEORGE],
+        )
+        self.assertTrue(owner.groups.filter(name="Roster · Office").exists())
+        self.assertContains(self.client.get(reverse("admin:index")), "Menu visibility")
+        self.assertEqual(RosterImport.objects.get().created_users, 1)
+
+    @patch("apps.content.admin_access.OWNER_SIGN_IN_EMAIL", "existing-owner@example.test")
+    @patch("apps.content.views.send_mail")
+    def test_repair_restores_admin_and_allows_a_new_email_code(self, send):
+        owner = self.users.objects.create_user(username="existing-owner", email="existing-owner@example.test")
+        george = self.users.objects.create_superuser(username="george", email=GEORGE)
+        roster = RosterImport.objects.create(administrator_ids=[self.owner.pk, george.pk])
+        migration = import_module("apps.content.migrations.0026_restore_owner_admin_login")
+        with patch.object(migration, "OWNER_SIGN_IN_EMAIL", owner.email), patch.object(migration, "ROSTER_OWNER_DIGEST", email_digest(OWNER)):
+            migration.restore_owner_sign_in(apps, SimpleNamespace(connection=connection))
+        roster.refresh_from_db()
+        self.assertCountEqual(roster.administrator_ids, [owner.pk, george.pk])
+        self.owner.refresh_from_db()
+        self.assertFalse(self.owner.is_staff)
+        self.client.logout()
+        self.assertContains(self.client.get(reverse("admin:login")), "Sign in to Atlas with an email code")
+        result = self.client.post(reverse("auth-request-code"), {"email": owner.email})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(send.call_args.args[3], [owner.email])
+        code = re.search(r"\b[0-9]{6}\b", send.call_args.args[1]).group()
+        result = self.client.post(reverse("auth-verify-code"), {"email": owner.email, "code": code})
+        self.assertTrue(result.json()["user"]["is_superuser"])
+        self.assertContains(self.client.get(reverse("admin:index")), "Menu visibility")
 
     def test_first_import_requires_both_approved_accounts(self):
         self.assertContains(
