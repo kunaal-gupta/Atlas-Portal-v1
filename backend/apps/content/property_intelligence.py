@@ -20,6 +20,7 @@ from shapely.errors import ShapelyError
 from shapely.geometry import shape
 from shapely.prepared import prep
 
+from .admin_access import is_atlas_admin
 from .city_data import parse_map_bounds
 from .models import MunicipalSnapshot
 from .municipal_import import DIRECTIONS, STREET_SUFFIXES, address_key
@@ -133,7 +134,7 @@ class PropertyIntelligenceView(APIView):
                 "rows": states[key].rows if key in states else None,
                 "geo_rows": states[key].geo_rows if key in states else None,
             } for key, item in DATASETS.items()],
-            "monitor_url": reverse("admin:content_municipalsnapshot_changelist") if request.user.is_superuser else None,
+            "monitor_url": reverse("admin:content_municipalsnapshot_changelist") if is_atlas_admin(request.user) else None,
         })
 
 

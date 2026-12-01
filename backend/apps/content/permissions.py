@@ -1,10 +1,12 @@
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 
+from .admin_access import is_atlas_admin
+
 
 def get_portal_access(user):
     if not user or not user.is_authenticated or not user.is_active:
         return None
-    if user.is_superuser:
+    if is_atlas_admin(user):
         return "write"
     try:
         access = user.portal_access

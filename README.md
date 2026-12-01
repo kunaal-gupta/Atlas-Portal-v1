@@ -312,6 +312,24 @@ Use the left sidebar for record filters and map styling. Chart counts are
 based on loaded map records. The timeline shows the City's effective coverage
 rather than estimating a historical series from a single snapshot.
 
+### Admin roster and operations
+
+Open **Admin → Upload roster** and select the XLSX workbook. Atlas reads the
+`Roster` tab using Name in column A, Email in column C, and the team section
+headings. It matches existing accounts by email and puts other roster members
+in **Licensed Realtors** and their roster team groups. Uploading the same
+workbook again reuses the existing accounts. New users sign in by email code.
+
+The first upload must include both approved administrator emails from the roster.
+After a successful upload, Admin is restricted to those two accounts, and other
+accounts lose Django staff and superuser flags. An approved administrator with
+a newly created account can sign in through the portal before opening Admin.
+
+The Admin dashboard shows portal access status, recent sign-ins and sign-outs,
+roster uploads, municipal import runs, and recent admin changes. Only the
+owner account can open **Menu visibility**. It controls the header tabs and
+subsection links displayed in the portal navigation.
+
 ### City data monitoring
 
 City Intelligence and Neighbourhood Intelligence read published database snapshots.

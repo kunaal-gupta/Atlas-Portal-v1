@@ -1,6 +1,8 @@
 from pathlib import PurePosixPath
 
 from django.contrib import admin, messages
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import redirect, render
@@ -8,6 +10,7 @@ from django.urls import path
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from .admin_access import OWNER_EMAIL_DIGEST, email_digest, is_atlas_owner
 from .forms import DocumentAdminForm, FolderImportForm
 from .models import (
     Agent,
@@ -16,14 +19,45 @@ from .models import (
     DocumentCategory,
     DocumentFolder,
     LoginCode,
+    PortalLoginEvent,
+    RosterImport,
     News,
     PortalAccess,
 )
 
 
+class AtlasUserAdmin(UserAdmin):
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and (
+            obj is None or email_digest(obj.email) != OWNER_EMAIL_DIGEST or is_atlas_owner(request.user)
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and (
+            obj is None or email_digest(obj.email) != OWNER_EMAIL_DIGEST or is_atlas_owner(request.user)
+        )
+
+    def save_model(self, request, obj, form, change):
+        if email_digest(obj.email) == OWNER_EMAIL_DIGEST and not is_atlas_owner(request.user):
+            raise PermissionDenied
+        super().save_model(request, obj, form, change)
+
+    def delete_queryset(self, request, queryset):
+        if not is_atlas_owner(request.user) and any(
+            email_digest(email) == OWNER_EMAIL_DIGEST for email in queryset.values_list("email", flat=True)
+        ):
+            raise PermissionDenied
+        super().delete_queryset(request, queryset)
+
+
+admin.site.unregister(get_user_model())
+admin.site.register(get_user_model(), AtlasUserAdmin)
+
+
 @admin.register(PortalAccess)
 class PortalAccessAdmin(admin.ModelAdmin):
-    list_display = ("user", "email", "role", "is_enabled", "updated_at")
+    list_display = ("user", "email", "role", "is_enabled", "groups", "last_sign_in", "login_status", "updated_at")
+    list_select_related = ("user",)
     list_editable = ("role", "is_enabled")
     list_filter = ("role", "is_enabled")
     search_fields = ("user__username", "user__email", "user__first_name", "user__last_name")
@@ -33,6 +67,23 @@ class PortalAccessAdmin(admin.ModelAdmin):
     @admin.display(description="Email")
     def email(self, obj):
         return obj.user.email
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("user__groups")
+
+    @admin.display(description="Groups")
+    def groups(self, obj):
+        return ", ".join(group.name for group in obj.user.groups.all()) or "—"
+
+    @admin.display(description="Last sign-in", ordering="user__last_login")
+    def last_sign_in(self, obj):
+        return obj.user.last_login
+
+    @admin.display(description="Status")
+    def login_status(self, obj):
+        if not obj.user.is_active or not obj.is_enabled:
+            return "Disabled"
+        return "Active" if obj.user.last_login else "Never signed in"
 
     def has_module_permission(self, request):
         return request.user.is_superuser
@@ -238,8 +289,28 @@ class NewsAdmin(admin.ModelAdmin):
     readonly_fields = ("created_at", "updated_at")
 
 
-admin.site.site_header = "Atlas Administration"
-admin.site.site_title = "Atlas Admin"
-admin.site.index_title = "Content management"
+class ReadOnlyActivityAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PortalLoginEvent)
+class PortalLoginEventAdmin(ReadOnlyActivityAdmin):
+    list_display = ("occurred_at", "user", "action")
+    list_filter = ("action",)
+    search_fields = ("user__email", "user__username")
+    list_select_related = ("user",)
+
+
+@admin.register(RosterImport)
+class RosterImportAdmin(ReadOnlyActivityAdmin):
+    list_display = ("imported_at", "imported_by", "created_users", "existing_users", "skipped_rows")
+
 
 from . import municipal_admin  # noqa: F401

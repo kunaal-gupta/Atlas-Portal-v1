@@ -4,6 +4,7 @@ export type PortalUser = {
   role: 'read' | 'write';
   can_write: boolean;
   is_superuser: boolean;
+  hidden_navigation?: string[];
 };
 
 export type Session = { authenticated: boolean; user: PortalUser | null };

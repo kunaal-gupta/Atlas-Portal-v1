@@ -1,0 +1,62 @@
+{% extends "admin/index.html" %}
+{% load tz %}
+
+{% block content %}
+<div class="module" style="padding: 1rem">
+  <h2>Portal operations</h2>
+  {% if roster_result %}
+    <p role="status">Roster imported. {{ roster_result.created }} created, {{ roster_result.existing }} existing, {{ roster_result.skipped }} skipped.</p>
+  {% endif %}
+  <p><a href="{% url 'admin:roster_upload' %}" class="button">Upload roster</a>
+    {% if owner_controls %}<a href="{% url 'admin:navigation_visibility' %}" class="button">Menu visibility</a>{% endif %}
+  </p>
+  <p><strong>{{ user_counts.total }}</strong> users · <strong>{{ user_counts.enabled }}</strong> with access ·
+    <strong>{{ user_counts.disabled }}</strong> disabled · <strong>{{ user_counts.never_signed_in }}</strong> never signed in</p>
+  <p><strong>{{ snapshot_counts.published }}</strong> published municipal datasets · <strong>{{ snapshot_counts.importing }}</strong> importing</p>
+  <p><strong>{{ unresolved_support }}</strong> unresolved support requests · <strong>{{ completed_training }}</strong> completed training records</p>
+  {% if last_roster %}
+    <p>Last roster upload {{ last_roster.imported_at|timezone:"America/Edmonton"|date:"M j, Y, g:i a" }} · {{ last_roster.created_users }} new accounts</p>
+  {% endif %}
+</div>
+{{ block.super }}
+{% endblock %}
+
+{% block sidebar %}
+<div id="content-related">
+  <div class="module">
+    <h2>Recent sign-ins and sign-outs</h2>
+    <ul class="actionlist">
+      {% for event in login_events %}
+        <li><strong>{{ event.user.get_full_name|default:event.user.username }}</strong> · {{ event.get_action_display }}<br>
+          <span class="mini quiet">{{ event.occurred_at|timezone:"America/Edmonton"|date:"M j, Y, g:i a" }}</span></li>
+      {% empty %}<li>No login activity yet.</li>{% endfor %}
+    </ul>
+    <p><a href="{% url 'admin:content_portalloginevent_changelist' %}">View login activity</a></p>
+  </div>
+  <div class="module">
+    <h2>Recent page and file activity</h2>
+    <ul class="actionlist">
+      {% for entry in workspace_activity %}
+        <li><strong>{{ entry.title }}</strong> · {{ entry.user.get_username }}<br>
+          <span class="mini quiet">{{ entry.accessed_at|timezone:"America/Edmonton"|date:"M j, Y, g:i a" }}</span></li>
+      {% empty %}<li>No recorded page or file activity yet.</li>{% endfor %}
+    </ul>
+  </div>
+  <div class="module">
+    <h2>Municipal imports</h2>
+    <ul class="actionlist">
+      {% for run in municipal_runs %}
+        <li><strong>{{ run.dataset }}</strong> · {{ run.status }}<br><span class="mini quiet">{{ run.started_at|timezone:"America/Edmonton"|date:"M j, Y, g:i a" }}</span></li>
+      {% empty %}<li>No import activity yet.</li>{% endfor %}
+    </ul>
+    <p><a href="{% url 'admin:content_municipalimportrun_changelist' %}">View import runs</a></p>
+  </div>
+  <div class="module">
+    <h2>Recent admin changes</h2>
+    <ul class="actionlist">
+      {% for entry in admin_changes %}<li>{{ entry.object_repr }} · {{ entry.user.get_username }}<br><span class="mini quiet">{{ entry.action_time|timezone:"America/Edmonton"|date:"M j, Y, g:i a" }}</span></li>
+      {% empty %}<li>No admin changes yet.</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+{% endblock %}

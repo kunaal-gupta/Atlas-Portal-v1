@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; {{ title }}</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <p>{{ description }}</p>
+  <form method="post"{% if accepts_files %} enctype="multipart/form-data"{% endif %}>
+    {% csrf_token %}
+    <fieldset class="module aligned">{{ form.as_div }}</fieldset>
+    <div class="submit-row"><input type="submit" class="default" value="{{ submit_label }}"></div>
+  </form>
+</div>
+{% endblock %}

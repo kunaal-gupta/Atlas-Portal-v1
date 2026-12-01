@@ -13,7 +13,8 @@ from rest_framework import filters, viewsets
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Agent, Document, LoginCode, News
+from .admin_access import is_atlas_admin
+from .models import Agent, Document, LoginCode, NavigationVisibility, News
 from .otp_email import LoginEmailError, send_login_code
 from .outlook import OutlookApiError, OutlookCalendarClient, OutlookConfigurationError
 from .permissions import HasPortalAccess, HasPortalWriteAccess, get_portal_access
@@ -197,6 +198,7 @@ class PortalSearchView(APIView):
 
 def user_payload(user):
     role = get_portal_access(user)
+    hidden = NavigationVisibility.objects.filter(pk=1).values_list("hidden_paths", flat=True).first() if role else None
     return {
         "authenticated": bool(role),
         "user": {
@@ -204,7 +206,8 @@ def user_payload(user):
             "email": user.email,
             "role": role,
             "can_write": role == "write",
-            "is_superuser": user.is_superuser,
+            "is_superuser": is_atlas_admin(user),
+            "hidden_navigation": hidden or [],
         } if role else None,
     }
 

@@ -722,3 +722,26 @@ class MunicipalImportRun(models.Model):
 
     class Meta:
         ordering = ["-started_at"]
+
+
+class RosterImport(models.Model):
+    imported_at = models.DateTimeField(auto_now_add=True)
+    imported_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    created_users = models.PositiveIntegerField(default=0)
+    existing_users = models.PositiveIntegerField(default=0)
+    skipped_rows = models.PositiveIntegerField(default=0)
+    administrator_ids = models.JSONField(default=list)
+
+
+class PortalLoginEvent(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="portal_login_events")
+    action = models.CharField(max_length=12, choices=(("login", "Signed in"), ("logout", "Signed out")))
+    occurred_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ("-occurred_at", "-pk")
+
+
+class NavigationVisibility(models.Model):
+    hidden_paths = models.JSONField(default=list)
+    updated_at = models.DateTimeField(auto_now=True)
