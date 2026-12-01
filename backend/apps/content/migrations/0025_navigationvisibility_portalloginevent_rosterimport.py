@@ -3,6 +3,30 @@
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
+from django.db.utils import OperationalError
+
+
+class CreateRosterTable(migrations.CreateModel):
+    """Reuse tables already created by an earlier application of this schema."""
+
+    def database_forwards(self, app_label, schema_editor, from_state, to_state):
+        model = to_state.apps.get_model(app_label, self.name)
+        connection = schema_editor.connection
+        table = model._meta.db_table
+        with connection.cursor() as cursor:
+            existing = (
+                {column.name for column in connection.introspection.get_table_description(cursor, table)}
+                if table in connection.introspection.table_names(cursor) else None
+            )
+        if existing is None:
+            return super().database_forwards(app_label, schema_editor, from_state, to_state)
+
+        expected = {field.column for field in model._meta.local_fields}
+        missing = expected - existing
+        if missing == {"administrator_ids"} and self.name == "RosterImport":
+            schema_editor.add_field(model, model._meta.get_field("administrator_ids"))
+        elif missing:
+            raise OperationalError(f"Existing table {table} is missing required columns: {', '.join(sorted(missing))}.")
 
 
 class Migration(migrations.Migration):
@@ -13,7 +37,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.CreateModel(
+        CreateRosterTable(
             name='NavigationVisibility',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
@@ -21,7 +45,7 @@ class Migration(migrations.Migration):
                 ('updated_at', models.DateTimeField(auto_now=True)),
             ],
         ),
-        migrations.CreateModel(
+        CreateRosterTable(
             name='PortalLoginEvent',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
@@ -33,7 +57,7 @@ class Migration(migrations.Migration):
                 'ordering': ('-occurred_at', '-pk'),
             },
         ),
-        migrations.CreateModel(
+        CreateRosterTable(
             name='RosterImport',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),

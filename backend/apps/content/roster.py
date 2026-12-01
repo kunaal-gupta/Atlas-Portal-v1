@@ -14,7 +14,7 @@ from django.db.models.functions import Lower
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
-from .admin_access import ADMIN_EMAIL_DIGESTS, email_digest, roster_administrator_ids
+from .admin_access import ADMIN_EMAIL_DIGESTS, OWNER_SIGN_IN_EMAIL, administrator_identity, roster_administrator_ids
 from .models import PortalAccess, RosterImport
 
 TEAMS = {
@@ -88,14 +88,23 @@ def roster_members(sheet):
 @transaction.atomic
 def import_roster(members, skipped, actor):
     user_model = get_user_model()
+    # Reuse the existing sign-in account when the roster lists the owner's other email.
+    if user_model.objects.filter(email__iexact=OWNER_SIGN_IN_EMAIL, is_active=True).exists():
+        owner_identity = administrator_identity(OWNER_SIGN_IN_EMAIL)
+        canonical_members = {}
+        for email, member in members.items():
+            login_email = OWNER_SIGN_IN_EMAIL if administrator_identity(email) == owner_identity else email
+            canonical_members.setdefault(login_email, Member(member.name)).teams.update(member.teams)
+        members = canonical_members
+
     approved = {}
     assigned_ids = roster_administrator_ids()
     if assigned_ids:
         for user in user_model.objects.filter(pk__in=assigned_ids, is_superuser=True, is_staff=True, is_active=True):
-            digest = email_digest(user.email)
+            digest = administrator_identity(user.email)
             if digest in ADMIN_EMAIL_DIGESTS:
                 approved[digest] = user.pk
-    if ADMIN_EMAIL_DIGESTS - (set(approved) | {email_digest(email) for email in members}):
+    if ADMIN_EMAIL_DIGESTS - (set(approved) | {administrator_identity(email) for email in members}):
         raise ValidationError("Include both approved administrator email addresses on the Roster tab for the first upload.")
 
     groups = {
@@ -123,7 +132,7 @@ def import_roster(members, skipped, actor):
             user.set_unusable_password()
             user.save()
             created_count += 1
-        digest = email_digest(email)
+        digest = administrator_identity(email)
         is_admin = digest in ADMIN_EMAIL_DIGESTS
         if is_admin:
             if not user.is_active:

@@ -324,6 +324,9 @@ The first upload must include both approved administrator emails from the roster
 After a successful upload, Admin is restricted to those two accounts, and other
 accounts lose Django staff and superuser flags. An approved administrator with
 a newly created account can sign in through the portal before opening Admin.
+Atlas reuses the owner's existing Hotmail login when the roster lists their
+alternate email. The repair migration restores that login after an earlier
+upload.
 
 The Admin dashboard shows portal access status, recent sign-ins and sign-outs,
 roster uploads, municipal import runs, and recent admin changes. Only the
