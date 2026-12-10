@@ -5,10 +5,10 @@ import { useWorkspacePreferences, validWorkspaceUrl, type ToolkitLink } from '..
 
 const icons = { paragon: Home, skyslope: FileCheck2, radar: BarChart3, webforms: FileText, outlook: Mail, forms: FolderOpen };
 const toolLogos: Partial<Record<string, string>> = {
-  paragon: 'https://rae.paragonrels.com/favicon.ico',
-  radar: 'https://radarre.tech/favicon.ico',
-  skyslope: 'https://skyslope.com/favicon.ico',
-  outlook: 'https://outlook.office.com/favicon.ico',
+  paragon: '/images/toolkit/paragon.webp',
+  radar: '/images/toolkit/radar.webp',
+  skyslope: '/images/toolkit/skyslope.webp',
+  outlook: '/images/toolkit/outlook.webp',
 };
 const toolTones: Record<string, string> = {
   paragon: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
@@ -25,10 +25,10 @@ function ToolkitIcon({ id }: { id: string }) {
   const Icon = icons[id as keyof typeof icons] || FileText;
   const logo = toolLogos[id];
   return (
-    <span data-tool-icon={id} className={`grid h-7 w-7 place-items-center rounded-lg ${toolTones[id] || toolTones.forms}`}>
+    <span data-tool-icon={id} className={`grid h-8 w-8 place-items-center rounded-lg ${logo && !logoFailed ? 'bg-white dark:bg-slate-200' : toolTones[id] || toolTones.forms}`}>
       {logo && !logoFailed
-        ? <img src={logo} alt="" width={20} height={20} referrerPolicy="no-referrer" onError={() => setLogoFailed(true)}
-          className="h-5 w-5 object-contain" />
+        ? <img src={logo} alt="" width={28} height={28} onError={() => setLogoFailed(true)}
+          className="h-7 w-7 object-contain" />
         : id === 'outlook'
           ? <img src="/images/toolkit/outlook.svg" alt="" width={20} height={20} className="h-5 w-5 dark:invert" />
           : <Icon aria-hidden="true" className="h-5 w-5" />}
