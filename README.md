@@ -291,8 +291,6 @@ to import or refresh City records. The importer needs outbound HTTPS to
 `data.edmonton.ca`. The assessment year comes from the coverage period stored
 with the published snapshot when the City provides it.
 
-The homepage **Development Watch** tab reads recent permits directly from the City.
-
 | Backend setting | Dataset |
 | --- | --- |
 | `EDMONTON_BUILDING_DATASET` | General building permits (default `24uj-dj8v`) |

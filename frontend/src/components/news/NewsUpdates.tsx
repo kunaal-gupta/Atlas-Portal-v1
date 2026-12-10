@@ -1,10 +1,9 @@
 import { ArrowUpRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getEdmontonNews, getNews, type EdmontonHeadline } from '../../api/news';
-import DevelopmentWatch from '../DevelopmentWatch';
 import type { NewsItem } from '../../types';
 
-const tabs = ['Real Estate', 'Brokerage', 'Training', 'Development Watch'] as const;
+const tabs = ['Real Estate', 'Brokerage', 'Training'] as const;
 const trainingPattern = /\b(training|workshops?|learning|clinics?|webinars?)\b/i;
 const edmontonSearch = 'https://news.google.com/search?q=Edmonton+real+estate&hl=en-CA&gl=CA&ceid=CA:en';
 const dateFormat = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', timeZone: 'America/Edmonton' });
@@ -101,40 +100,38 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
           </button>
         ))}
       </div>
-      {tab === 'Development Watch' ? <DevelopmentWatch /> : <>
-        {status === 'loading' && <p role="status" className="py-2 text-sm text-slate-500">Loading news…</p>}
-        {status === 'error' && <p role="status" className="py-2 text-sm text-slate-500">{external ? 'Edmonton headlines are unavailable.' : 'Atlas updates are unavailable.'}</p>}
-        {status === 'ready' && !items.length && <p className="py-2 text-sm text-slate-500">No recent articles in this category.</p>}
-        {external && market.stale && <p className="text-xs text-slate-500">Showing previously fetched headlines.</p>}
-        {visibleStories.length > 0 && <ul className={expanded ? 'news-story-grid' : 'news-story-grid news-story-grid-home'}>
-          {visibleStories.map(({ title, url, publishedAt, publisher, imageUrl }, index) => {
-            const date = publishedAt ? new Date(publishedAt) : null;
-            return (
-              <li key={`${url}-${index}`} className={!expanded && index === 0 ? 'news-story-lead' : undefined}>
-                <a href={url} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}
-                  className="news-story">
-                  <StoryThumbnail key={imageUrl} src={imageUrl} storyKey={`${url}:${title}`} />
-                  <span className="news-story-content">
-                    <span className="news-story-meta">
-                      <span className="min-w-0 truncate">{publisher}</span>
-                      {date && Number.isFinite(date.getTime()) && <time className="shrink-0" dateTime={date.toISOString()}>{dateFormat.format(date)}</time>}
-                    </span>
-                    <span className="news-story-title">{title}</span>
+      {status === 'loading' && <p role="status" className="py-2 text-sm text-slate-500">Loading news…</p>}
+      {status === 'error' && <p role="status" className="py-2 text-sm text-slate-500">{external ? 'Edmonton headlines are unavailable.' : 'Atlas updates are unavailable.'}</p>}
+      {status === 'ready' && !items.length && <p className="py-2 text-sm text-slate-500">No recent articles in this category.</p>}
+      {external && market.stale && <p className="text-xs text-slate-500">Showing previously fetched headlines.</p>}
+      {visibleStories.length > 0 && <ul className={expanded ? 'news-story-grid' : 'news-story-grid news-story-grid-home'}>
+        {visibleStories.map(({ title, url, publishedAt, publisher, imageUrl }, index) => {
+          const date = publishedAt ? new Date(publishedAt) : null;
+          return (
+            <li key={`${url}-${index}`} className={!expanded && index === 0 ? 'news-story-lead' : undefined}>
+              <a href={url} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}
+                className="news-story">
+                <StoryThumbnail key={imageUrl} src={imageUrl} storyKey={`${url}:${title}`} />
+                <span className="news-story-content">
+                  <span className="news-story-meta">
+                    <span className="min-w-0 truncate">{publisher}</span>
+                    {date && Number.isFinite(date.getTime()) && <time className="shrink-0" dateTime={date.toISOString()}>{dateFormat.format(date)}</time>}
                   </span>
-                </a>
-              </li>
-            );
-          })}
-        </ul>}
-        {(!expanded || external) && (
-          <a href={expanded && external ? edmontonSearch : '/resources/news-and-events/#news'}
-            target={expanded && external ? '_blank' : undefined} rel={expanded && external ? 'noreferrer' : undefined}
-            className="news-more">
-            {external ? 'View all Edmonton real estate news' : 'View all Atlas updates'}
-            <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-          </a>
-        )}
-      </>}
+                  <span className="news-story-title">{title}</span>
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>}
+      {(!expanded || external) && (
+        <a href={expanded && external ? edmontonSearch : '/resources/news-and-events/#news'}
+          target={expanded && external ? '_blank' : undefined} rel={expanded && external ? 'noreferrer' : undefined}
+          className="news-more">
+          {external ? 'View all Edmonton real estate news' : 'View all Atlas updates'}
+          <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+        </a>
+      )}
     </section>
   );
 }
