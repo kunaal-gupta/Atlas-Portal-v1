@@ -11,6 +11,9 @@ export const defaultTools: ToolkitLink[] = [
   { id: 'webforms', name: 'WebForms', href: '', favorite: true },
   { id: 'outlook', name: 'Outlook', href: 'https://outlook.office.com/mail/', favorite: true },
   { id: 'forms', name: 'Brokerage forms', href: '/resources/general/', favorite: true },
+  { id: 'buildbase', name: 'BuildBase', href: 'https://rohit.beta.mybuildbase.com/login', favorite: true },
+  { id: 'mozaic', name: 'Mozaic Realty', href: 'https://mozaicrealty.ca/', favorite: true },
+  { id: 'realtor', name: 'REALTOR.ca', href: 'https://www.realtor.ca/', favorite: true },
 ];
 const eventName = 'atlas-workspace-change';
 const memory = new Map<string, WorkspacePreferences>();
