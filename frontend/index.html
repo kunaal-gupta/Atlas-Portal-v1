@@ -241,7 +241,7 @@
       .news-story-pages::-webkit-scrollbar { display: none; }
       .news-story-page { flex: 0 0 100%; min-width: 0; grid-template-columns: repeat(var(--news-columns), minmax(0, 1fr)); align-content: start; scroll-snap-align: start; }
       @container (min-width: 440px) { .news-story-pages { --news-columns: 2; } }
-      @container (min-width: 660px) { .news-story-pages { --news-columns: 3; } }
+      @container (min-width: 540px) { .news-story-pages { --news-columns: 3; } }
       @media (prefers-reduced-motion: no-preference) {
         .news-story-pages { scroll-behavior: smooth; }
       }
@@ -280,43 +280,16 @@
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
       }
-      .news-story-page .news-story-image { flex: none; height: clamp(64px, 11cqi, 100px); aspect-ratio: auto; }
+      .news-story-page .news-story-image { flex: none; height: clamp(60px, 11dvh, 96px); aspect-ratio: auto; }
       .news-story-page .news-story-content { padding: 7px 9px; }
       .news-story-page .news-story-title { font-size: 14px; }
       .news-story-page .news-story-summary { -webkit-line-clamp: 1; }
       .calculator-result-actions { display: flex; justify-content: flex-end; }
       .calculator-submit { min-height: 40px; padding: 6px 15px; border: 0; border-radius: 8px; background: #215b50; color: #fff; font-weight: 700; cursor: pointer; }
       .calculator-submit:hover { background: #19493f; }
-      html:has(.calculator-result-panel[open]) { overflow: hidden; }
-      .calculator-result-panel {
-        box-sizing: border-box;
-        position: fixed;
-        inset: auto 0 0;
-        margin: 0 auto;
-        padding: 0;
-        width: min(100%, 900px);
-        max-width: none;
-        height: 45dvh;
-        max-height: none;
-        overflow: auto;
-        overscroll-behavior: contain;
-        border: 1px solid #dce6e4;
-        border-radius: 14px 14px 0 0;
-        background: #fff;
-        color: #172c35;
-        box-shadow: 0 -10px 28px rgb(15 23 42 / 0.22);
-      }
-      .calculator-result-panel::backdrop { background: rgb(12 27 32 / 0.5); }
-      .calculator-result-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 12px; border-bottom: 1px solid #dce6e4; background: #fff; font-size: 17px; font-weight: 750; }
-      .calculator-result-header h3 { margin: 0; font-size: inherit; font-weight: inherit; }
-      .calculator-result-header button { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid #dce6e4; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
-      .calculator-result-header button:hover { background: #edf5f2; }
-      .calculator-result-content { padding: 8px 12px; }
-      .calculator-result-content > details { margin-top: 6px; }
-      .dark .calculator-result-panel, .dark .calculator-result-header { background: #101827; color: #e2e8f0; border-color: #344959; }
-      .dark .calculator-result-header button { border-color: #344959; }
-      .dark .calculator-result-header button:hover { background: #263b4c; }
+      .calculator-inline-result { margin-top: 10px; }
       .calculator-embed { container-type: inline-size; }
+      @media (min-width: 1024px) { .calculator-embed { width: 45%; } }
       .calculator-embed-heading { margin-bottom: 8px; }
       .calculator-embed .calculator-card { position: static; }
       .calculator-embed [role="tablist"] { margin-bottom: 10px; gap: 5px; }
@@ -338,7 +311,7 @@
       @container (min-width: 430px) { .calculator-embed .calculator-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       @container (min-width: 950px) { .calculator-embed .calculator-field-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
       .welcome-surface {
-        min-height: clamp(240px, calc(14vw + 128px), 328px);
+        min-height: clamp(144px, 26dvh, 216px);
         background: linear-gradient(90deg, rgb(21 25 26 / 0.9), rgb(21 25 26 / 0.55) 55%, rgb(21 25 26 / 0.12)),
           #292d2e url('/images/atlas-architecture.webp') center 54% / cover no-repeat;
         border: 1px solid #363b3d;

@@ -1,5 +1,5 @@
-import { Calculator, Download, House, Info, Percent, ReceiptText, Ruler, Wallet, X } from 'lucide-react';
-import { createContext, useContext, useId, useRef, useState, type ReactNode } from 'react';
+import { Calculator, Download, House, Info, Percent, ReceiptText, Ruler, Wallet } from 'lucide-react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { CategorySectionContext } from '../../components/shared/CategoryOverview';
 import { calculateCommission, calculateMortgage, calculateDownPayment, calculateGST, calculatePricePerSquareFoot, calculateSellerProceeds, mortgageDefaults, commissionDefaults, type CommissionInput, type MortgageInput, type PaymentFrequency, type SellerProceedsInput } from '../../lib/calculators';
 
@@ -10,26 +10,25 @@ const CompactCalculatorContext = createContext(false);
 
 function CalculatorResult({ title, children }: { title: string; children: ReactNode }) {
   const compact = useContext(CompactCalculatorContext);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const resultPanel = useRef<HTMLElement>(null);
   const [result, setResult] = useState<ReactNode>(null);
   const id = useId();
 
+  useEffect(() => {
+    if (result !== null) resultPanel.current?.focus();
+  }, [result]);
+
   if (!compact) return children;
   return (
-    <div className="calculator-result-actions">
-      <button type="button" aria-haspopup="dialog" className="calculator-submit" onClick={() => {
-        setResult(children);
-        dialog.current?.showModal();
-      }}>Calculate</button>
-      <dialog ref={dialog} className="calculator-result-panel" aria-labelledby={id} onClose={() => setResult(null)}>
-        <header className="calculator-result-header">
-          <h3 id={id}>{title}</h3>
-          <button type="button" aria-label="Close result" onClick={() => dialog.current?.close()}>
-            <X size={20} aria-hidden="true" />
-          </button>
-        </header>
-        <div className="calculator-result-content">{result}</div>
-      </dialog>
+    <div>
+      <div className="calculator-result-actions">
+        <button type="button" aria-controls={id} className="calculator-submit" onClick={() => setResult(children)}>
+          Calculate
+        </button>
+      </div>
+      <section id={id} ref={resultPanel} aria-label={title} tabIndex={-1} hidden={result === null} className="calculator-inline-result">
+        {result}
+      </section>
     </div>
   );
 }
