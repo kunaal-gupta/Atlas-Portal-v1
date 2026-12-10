@@ -9,6 +9,9 @@ const toolLogos: Partial<Record<string, string>> = {
   radar: '/images/toolkit/radar.webp',
   skyslope: '/images/toolkit/skyslope.webp',
   outlook: '/images/toolkit/outlook.webp',
+  buildbase: '/images/toolkit/buildbase.webp',
+  mozaic: '/images/toolkit/mozaic.webp',
+  realtor: '/images/toolkit/realtor.webp',
 };
 const toolTones: Record<string, string> = {
   paragon: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
