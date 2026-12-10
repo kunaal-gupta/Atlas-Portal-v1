@@ -1,62 +1,25 @@
 import { ArrowUpRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getEdmontonNews, getNews, type EdmontonHeadline } from '../../api/news';
 import type { NewsItem } from '../../types';
 
 const tabs = ['Real Estate', 'Brokerage', 'Training'] as const;
+const stockPhotos = Array.from({ length: 20 }, (_, index) =>
+  `/images/news-stock/photo-${String(index + 1).padStart(2, '0')}.webp`);
 const trainingPattern = /\b(training|workshops?|learning|clinics?|webinars?)\b/i;
 const edmontonSearch = 'https://news.google.com/search?q=Edmonton+real+estate&hl=en-CA&gl=CA&ceid=CA:en';
 const dateFormat = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', timeZone: 'America/Edmonton' });
 
 type Feed<T> = { items: T[]; status: 'loading' | 'ready' | 'error' };
 
-function StoryIllustration({ storyKey }: { storyKey: string }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const context = canvas.current?.getContext('2d');
-    if (!context) return;
-    const seed = Array.from(storyKey).reduce((hash, character) => Math.imul(hash ^ character.charCodeAt(0), 16777619), 2166136261) >>> 0;
-    const hue = [22, 44, 155, 177, 208, 278][seed % 6];
-    const sky = context.createLinearGradient(0, 0, 480, 270);
-    sky.addColorStop(0, `hsl(${hue} 38% 24%)`);
-    sky.addColorStop(1, `hsl(${hue} 35% 46%)`);
-    context.fillStyle = sky;
-    context.fillRect(0, 0, 480, 270);
-
-    context.fillStyle = `hsl(${hue} 51% 81%)`;
-    context.beginPath();
-    context.arc(110 + (seed % 230), 78, 26 + (seed % 17), 0, Math.PI * 2);
-    context.fill();
-
-    for (let column = 0; column < 8; column++) {
-      const height = 48 + ((seed >>> (column * 3)) % 119);
-      const left = column * 64;
-      context.fillStyle = `hsl(${hue} 28% ${18 + (column % 3) * 8}%)`;
-      context.fillRect(left, 270 - height, 54, height);
-      context.fillStyle = `hsl(${hue} 25% 72%)`;
-      for (let top = 282 - height; top < 259; top += 22) {
-        context.fillRect(left + 11, top, 7, 9);
-        context.fillRect(left + 34, top, 7, 9);
-      }
-    }
-  }, [storyKey]);
-
-  return <span className="news-story-art">
-    <canvas ref={canvas} width={480} height={270} aria-hidden="true" />
-    <span className="news-story-art-label">Illustration</span>
-  </span>;
-}
-
-function StoryThumbnail({ src, storyKey }: { src?: string; storyKey: string }) {
+function StoryThumbnail({ src, fallback }: { src?: string; fallback: string }) {
   const [failed, setFailed] = useState(false);
-  if (!src || failed) {
-    return <span className="news-story-image"><StoryIllustration storyKey={storyKey} /></span>;
-  }
+  const sourcePhoto = failed ? undefined : src;
   return (
     <span className="news-story-image">
-      <img src={src} alt="" loading="lazy" decoding="async" width={480} height={270}
-        referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+      <img src={sourcePhoto || fallback} alt="" loading="lazy" decoding="async" width={480} height={270}
+        referrerPolicy="no-referrer" onError={sourcePhoto ? () => setFailed(true) : undefined} />
+      {!sourcePhoto && <span className="news-story-photo-label">Stock photo</span>}
     </span>
   );
 }
@@ -84,7 +47,9 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
   })) : internal.items
     .filter(item => trainingPattern.test(`${item.title} ${item.keywords || ''}`) === (tab === 'Training'))
     .map(item => ({ title: item.title, url: item.url || '/resources/news-and-events/', publisher: 'Atlas', publishedAt: item.published_at, imageUrl: undefined }));
-  const featuredStory = items.slice(0, 3).find(story => story.imageUrl) ?? items[0];
+  const featuredIndex = Math.max(0, items.slice(0, 3).findIndex(story => story.imageUrl));
+  const featuredStory = items[featuredIndex];
+  const photoOffset = tabs.indexOf(tab) * 7;
   const visibleStories = expanded
     ? items.slice(0, external ? 100 : 10)
     : featuredStory ? [featuredStory] : [];
@@ -106,11 +71,12 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
       {visibleStories.length > 0 && <ul className={expanded ? 'news-story-grid' : 'news-story-grid news-story-grid-home'}>
         {visibleStories.map(({ title, url, publishedAt, publisher, imageUrl }, index) => {
           const date = publishedAt ? new Date(publishedAt) : null;
+          const photoIndex = (photoOffset + (expanded ? index : featuredIndex)) % stockPhotos.length;
           return (
             <li key={`${url}-${index}`} className={!expanded && index === 0 ? 'news-story-lead' : undefined}>
               <a href={url} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}
                 className="news-story">
-                <StoryThumbnail key={imageUrl} src={imageUrl} storyKey={`${url}:${title}`} />
+                <StoryThumbnail key={imageUrl} src={imageUrl} fallback={stockPhotos[photoIndex]} />
                 <span className="news-story-content">
                   <span className="news-story-meta">
                     <span className="min-w-0 truncate">{publisher}</span>
