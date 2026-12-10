@@ -191,7 +191,7 @@ To upload existing directory trees in one step, open **Content management → Do
 
 When a local file is selected or imported, Atlas records the file's own last-modified timestamp as the document's **Updated date** instead of replacing it with the upload time. External links and uploads without browser file metadata fall back to the time they were added.
 
-Portal users can search pages, documents, agents, and news from the global header. Document libraries also support file/folder filtering, name or modified-date sorting, an expandable folder grid, and a flat table view with directory and file metadata.
+Portal users can search pages, documents, agents, and news from the global header. Document libraries also support file/folder filtering, name or modified-date sorting, click-to-open folders with breadcrumbs, and grid and list views for files.
 
 Document cards and table rows link to the permission-protected admin deletion confirmation. Library-level actions add top-level files or folders, while actions beside a folder preselect that folder as the new item's location or parent.
 
@@ -248,7 +248,8 @@ articles, remove expired rows, and retain recent rows during upstream outages.
 Atlas uses the RSS image URL when available. For other stories it checks the
 Google News search page and matches its thumbnails by Google story ID. Stories
 without a usable source image display a labeled stock photo from the local
-[photo library](frontend/public/images/news-stock/CREDITS.md).
+[photo library](frontend/public/images/news-stock/CREDITS.md). The archive also retains
+short article summaries when supplied by the news source.
 
 Run `python manage.py migrate` and `python manage.py sync_edmonton_news` from
 `backend/` to populate the archive. The portal refreshes the feed on demand
