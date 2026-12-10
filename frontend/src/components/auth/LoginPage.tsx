@@ -32,7 +32,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: PortalUser) => 
     <main className="atlas-login grid min-h-dvh place-items-center px-4 py-8 text-slate-950 dark:text-slate-100 sm:px-6 sm:py-12">
       <div className="relative w-full max-w-[420px]">
         <div className="mb-5 flex items-center gap-3 text-white">
-          <span aria-hidden="true" className="grid h-11 w-11 place-items-center rounded-xl border border-white/20 bg-[#3e545c] text-xl font-bold">A</span>
+          <img src="/images/atlas-mark.png" width={44} height={44} alt="" className="shrink-0" />
           <div>
             <strong className="block text-xl leading-tight tracking-tight">Atlas</strong>
             <span className="block text-[11px] font-medium uppercase tracking-widest text-[#d4e0e2]">Agent Intelligence</span>
