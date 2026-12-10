@@ -89,7 +89,8 @@ export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, war
   const paths = useRef(new Map<string, { path: L.Path; record: CityNeighbourhood }>());
   const [bounds, setBounds] = useState('');
   const [layers, setLayers] = useState<Partial<Record<NeighbourhoodLayer, { data?: LayerData; unavailable?: boolean }>>>({});
-  const [loading, setLoading] = useState(false);
+  const [activityPhase, setActivityPhase] = useState<'idle' | 'fetching' | 'plotting'>('idle');
+  const loading = activityPhase !== 'idle';
   const [retry, setRetry] = useState(0);
 
   const districts = useMemo(() => {
@@ -229,9 +230,9 @@ export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, war
   }, [selected, compared, records]);
 
   useEffect(() => {
-    if (!bounds || !enabled.length) { setLoading(false); setLayers({}); return; }
+    if (!bounds || !enabled.length) { setActivityPhase('idle'); setLayers({}); return; }
     const request = new AbortController();
-    setLoading(true);
+    setActivityPhase('fetching');
     const period: Record<string, string> = permitYear ? { start: `${permitYear}-01-01`, end: `${permitYear}-12-31` } : {};
     if (permitNeighbourhood) period.neighbourhood = permitNeighbourhood;
     Promise.all(enabled.map(async key => {
@@ -242,7 +243,7 @@ export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, war
     })).then(entries => {
       if (request.signal.aborted) return;
       setLayers(Object.fromEntries(entries));
-      setLoading(false);
+      setActivityPhase('plotting');
     });
     return () => request.abort();
   }, [bounds, enabled, permitYear, permitNeighbourhood, retry]);
@@ -272,6 +273,12 @@ export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, war
     return () => overlays.forEach(layer => layer.remove());
   }, [enabled, layers, onActivitySelect]);
 
+  useEffect(() => {
+    if (activityPhase !== 'plotting') return;
+    const frame = requestAnimationFrame(() => setActivityPhase('idle'));
+    return () => cancelAnimationFrame(frame);
+  }, [activityPhase, layers]);
+
   return <div className="min-w-0">
     <div className="neighbourhood-map-surface">
       <div ref={container} role="region" aria-label="Edmonton neighbourhood boundary map" className="neighbourhood-map-canvas rounded-lg border border-slate-200 dark:border-slate-700" />
@@ -280,8 +287,9 @@ export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, war
           const area = boundaries.current?.getBounds();
           if (area?.isValid()) mapRef.current?.fitBounds(area, { padding: [16, 16], maxZoom: 14 });
         }}>Fit boundaries</button>
-      {loadingRecords && <div role="status" className="neighbourhood-map-loading">
-        <LoaderCircle size={17} className="motion-safe:animate-spin" aria-hidden="true" />Loading neighbourhoods…
+      {(loadingRecords || loading) && <div role="status" className="neighbourhood-map-loading">
+        <LoaderCircle size={17} className="motion-safe:animate-spin" aria-hidden="true" />
+        {loadingRecords ? 'Loading neighbourhoods…' : activityPhase === 'plotting' ? 'Plotting map activity…' : 'Loading map activity…'}
       </div>}
       <button type="button" className="neighbourhood-map-filter" aria-haspopup="dialog"
         aria-label="Map settings" title="Map settings" onClick={onOpenFilters}>
@@ -297,7 +305,6 @@ export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, war
       ))}
     </div>
     <div role="status" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
-      {loading && <span>Updating activity in view…</span>}
       {!loading && enabled.map(key => {
         const state = layers[key];
         return state?.unavailable ? <span key={key}>{neighbourhoodLayers[key].label} unavailable</span> : state?.data && <span key={key}>
