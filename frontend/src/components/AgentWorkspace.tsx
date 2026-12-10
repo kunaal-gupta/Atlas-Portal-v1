@@ -1,7 +1,5 @@
-import { BarChart3, CalendarDays, FileCheck2, FileText, FolderOpen, Home, Mail, Settings2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { getCalendarEvents, type OutlookEvent } from '../api/calendar';
-import UpcomingMonth from './UpcomingMonth';
+import { BarChart3, FileCheck2, FileText, FolderOpen, Home, Mail, Settings2 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { usePortalUser } from './auth/AuthContext';
 import { useWorkspacePreferences, validWorkspaceUrl, type ToolkitLink } from '../lib/workspace';
 
@@ -16,17 +14,6 @@ const toolTones: Record<string, string> = {
   forms: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200',
 };
 const panel = 'home-panel min-w-0';
-function eventStart(event: OutlookEvent) {
-  const raw = event.start.dateTime;
-  if (event.isAllDay) return new Date(`${raw.slice(0, 10)}T12:00:00`);
-  return new Date(raw + (!/(Z|[+-]\d{2}:\d{2})$/i.test(raw) && event.start.timeZone === 'UTC' ? 'Z' : ''));
-}
-function eventTime(event: OutlookEvent) {
-  if (event.isAllDay) return 'All day';
-  const raw = event.start.dateTime;
-  const naiveNonUtc = !/(Z|[+-]\d{2}:\d{2})$/i.test(raw) && event.start.timeZone !== 'UTC';
-  return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', ...(naiveNonUtc ? {} : { timeZoneName: 'short' as const }) }).format(eventStart(event)) + (naiveNonUtc ? ` (${event.start.timeZone})` : '');
-}
 
 export default function AgentWorkspace() {
   const user = usePortalUser();
@@ -35,26 +22,11 @@ export default function AgentWorkspace() {
   const [draft, setDraft] = useState<ToolkitLink[]>([]);
   const [formError, setFormError] = useState('');
   const customize = useRef<HTMLButtonElement>(null);
-  const [events, setEvents] = useState<OutlookEvent[]>([]);
-  const [calendarState, setCalendarState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    const now = new Date();
-    const until = new Date(now); until.setDate(until.getDate() + 90);
-    setCalendarState('loading');
-    getCalendarEvents(now.toISOString(), until.toISOString()).then(data => {
-      if (cancelled) return;
-      setEvents(data.events.filter(item => Number.isFinite(eventStart(item).getTime()) && (eventStart(item).getTime() >= now.getTime() || eventStart({ ...item, start: item.end }).getTime() > now.getTime())).sort((a, b) => eventStart(a).getTime() - eventStart(b).getTime()));
-      setCalendarState('ready');
-    }).catch(() => { if (!cancelled) setCalendarState('error'); });
-    return () => { cancelled = true; };
-  }, [attempt]);
   const openCustomize = () => { setDraft(preferences.tools.map(tool => ({ ...tool }))); setFormError(''); setEditing(true); };
   const closeCustomize = () => { setEditing(false); customize.current?.focus(); };
   const favorites = preferences.tools.filter(tool => tool.favorite);
 
-  return <>
+  return (
     <section id="agent-toolkit" aria-labelledby="toolkit-heading" className={panel} onKeyDown={event => { if (editing && event.key === 'Escape') { event.stopPropagation(); closeCustomize(); } }}>
       <div className="mb-2 flex items-center justify-between gap-3"><h2 id="toolkit-heading" className="home-section-title">Agent toolkit</h2><button ref={customize} type="button" onClick={editing ? closeCustomize : openCustomize} aria-expanded={editing} aria-controls="toolkit-customization" className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300"><Settings2 className="h-4 w-4" />{editing ? 'Close' : 'Customize'}</button></div>
       {!favorites.length && <p className="py-3 text-sm text-slate-500">Choose your favorite tools with Customize.</p>}
@@ -76,37 +48,5 @@ export default function AgentWorkspace() {
         <div className="mt-4 flex gap-2"><button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Save favorites</button><button type="button" onClick={closeCustomize} className="rounded-lg px-3 py-2 text-sm text-slate-500">Cancel</button></div>
       </form>}
     </section>
-    <section id="upcoming-events" aria-labelledby="upcoming-heading" className={panel}>
-      <div className="mb-3 flex items-center justify-between gap-2"><h2 id="upcoming-heading" className="home-section-title">Upcoming events & training</h2><CalendarDays className="h-5 w-5 text-indigo-600" /></div>
-      <UpcomingMonth eventDates={events.map(eventStart)} />
-      {calendarState === 'loading' && <p role="status" className="py-4 text-sm text-slate-500">Loading upcoming events…</p>}
-      {calendarState === 'error' && <div className="py-3"><p className="text-sm text-slate-500">Outlook events are unavailable.</p><button type="button" onClick={() => setAttempt(value => value + 1)} className="mt-2 rounded-lg text-sm font-semibold text-indigo-700 dark:text-indigo-300">Try again</button></div>}
-      {calendarState === 'ready' && !events.length && <p className="py-4 text-sm text-slate-500">No upcoming events in the next 90 days.</p>}
-      <div className="grid gap-1.5">
-        {events.slice(0, 3).map(event => {
-          const date = eventStart(event);
-          const outlookLink = event.webLink && validWorkspaceUrl(event.webLink) ? event.webLink : '';
-          return (
-            <article key={event.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-100 p-2 dark:border-slate-700">
-              <time dateTime={date.toISOString()} className="w-10 shrink-0 rounded-lg bg-indigo-50 px-1 py-1 text-center dark:bg-indigo-950">
-                <span className="block text-xs uppercase text-indigo-700 dark:text-indigo-300">{date.toLocaleDateString(undefined, { month: 'short' })}</span>
-                <span className="block text-base font-bold leading-tight">{date.getDate()}</span>
-              </time>
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold leading-snug">
-                  <a href={outlookLink || '/resources/calendar/'} target={outlookLink ? '_blank' : undefined} rel={outlookLink ? 'noreferrer' : undefined} className="hover:underline">
-                    {event.subject}
-                  </a>
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {eventTime(event)}{event.location?.displayName && ` · ${event.location.displayName}`}
-                </p>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      <a href="/resources/calendar/" className="mt-3 inline-block text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300">View full calendar</a>
-    </section>
-  </>;
+  );
 }
