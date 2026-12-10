@@ -249,6 +249,7 @@ class EdmontonHeadline(models.Model):
     published_at = models.DateTimeField(db_index=True)
     source_timestamp = models.CharField(max_length=64)
     image_url = models.URLField(max_length=2048, blank=True)
+    summary = models.CharField(max_length=360, blank=True)
 
     class Meta:
         ordering = ["-published_at", "-pk"]

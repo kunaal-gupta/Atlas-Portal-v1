@@ -18,6 +18,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.utils.text import Truncator
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -37,7 +38,7 @@ MARKET_TERMS = re.compile(
     r"homes|realtors?|property (?:sales|prices|market))\b",
     re.IGNORECASE,
 )
-CACHE_KEY = "atlas:edmonton-market-news:v4"
+CACHE_KEY = "atlas:edmonton-market-news:v5"
 RETENTION = timedelta(days=30)
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
@@ -63,6 +64,45 @@ def read_feed(host, path, headers):
     finally:
         connection.close()
     return body
+
+
+class SummaryText(HTMLParser):
+    """Read editorial text without the linked story lists in Google RSS descriptions."""
+
+    ignored = {"a", "font", "ol", "ul", "script", "style"}
+
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.ignored_tags = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.ignored:
+            self.ignored_tags.append(tag)
+        elif tag in ("p", "br", "div") and not self.ignored_tags:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if self.ignored_tags and self.ignored_tags[-1] == tag:
+            self.ignored_tags.pop()
+        elif not self.ignored_tags and tag in ("p", "div"):
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if not self.ignored_tags:
+            self.parts.append(data)
+
+
+def article_summary(description, title, publisher):
+    if not isinstance(description, str):
+        return ""
+    parser = SummaryText()
+    parser.feed(description)
+    parser.close()
+    summary = " ".join("".join(parser.parts).split())
+    if len(summary) < 35 or summary.casefold() in (title.casefold(), publisher.casefold()):
+        return ""
+    return Truncator(summary).chars(360)
 
 
 def fetch_headlines(api_key):
@@ -111,6 +151,8 @@ def fetch_headlines(api_key):
             "publisher": publisher if isinstance(publisher, str) else url.hostname,
             "published_at": published_at if isinstance(published_at, str) else None,
         })
+        if summary := article_summary(description, headlines[-1]["title"], headlines[-1]["publisher"]):
+            headlines[-1]["summary"] = summary
         if len(headlines) >= 10:
             break
     return headlines
@@ -282,6 +324,9 @@ def fetch_google_headlines():
             "publisher": publisher or "Google News",
             "published_at": date.isoformat() if date else None,
         })
+        description = item.findtext("{http://search.yahoo.com/mrss/}description") or item.findtext("description")
+        if summary := article_summary(description, headlines[-1]["title"], headlines[-1]["publisher"]):
+            headlines[-1]["summary"] = summary
         if image := rss_image(item):
             headlines[-1]["image_url"] = image
     add_google_thumbnails(headlines, query)
@@ -312,6 +357,7 @@ def current_headlines():
             "title": row.title, "url": row.url, "publisher": row.publisher,
             "published_at": row.source_timestamp,
             **({"image_url": row.image_url} if row.image_url else {}),
+            **({"summary": row.summary} if row.summary else {}),
         }
         for row in rows[:100]
     ]
@@ -338,6 +384,7 @@ def store_headlines(headlines):
             "title": item["title"], "url": item["url"], "publisher": item["publisher"],
             "published_at": published_at, "source_timestamp": timestamp,
             **({"image_url": item["image_url"]} if item.get("image_url") else {}),
+            **({"summary": item["summary"]} if item.get("summary") else {}),
         })
         count += 1
     EdmontonHeadline.objects.filter(published_at__lt=cutoff).delete()

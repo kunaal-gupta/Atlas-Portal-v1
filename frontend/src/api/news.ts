@@ -11,6 +11,7 @@ export type EdmontonHeadline = {
   publisher: string;
   published_at: string | null;
   image_url?: string;
+  summary?: string;
 };
 
 type EdmontonFeed = { results: EdmontonHeadline[]; stale: boolean };

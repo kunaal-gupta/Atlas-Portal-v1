@@ -173,3 +173,29 @@ class EdmontonNewsTests(TestCase):
             "WithoutPhoto": None,
             "Ambiguous": None,
         })
+
+    @override_settings(APITUBE_API_KEY="")
+    @patch("apps.content.market_news.read_feed")
+    def test_saves_article_summary_but_omits_google_related_story_lists(self, read_feed):
+        self.client.force_authenticate(self.user)
+        published = format_datetime(timezone.now() - timedelta(days=1))
+        summary = "A new report finds steady demand for homes and a rise in active listings."
+        read_feed.side_effect = [
+            f"""<rss><channel>
+            <item><title>Market report</title>
+              <link>https://news.google.com/rss/articles/Report</link><pubDate>{published}</pubDate>
+              <description><![CDATA[<p>{summary}</p><ol><li><a href="/related">Related headline</a></li></ol>]]></description>
+            </item>
+            <item><title>Another story</title>
+              <link>https://news.google.com/rss/articles/Another</link><pubDate>{published}</pubDate>
+              <description><![CDATA[<a href="/another">Another story</a><font>Local Paper</font>]]></description>
+            </item>
+            </channel></rss>""".encode(),
+            b"<html></html>",
+        ]
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        stories = {story["title"]: story for story in response.json()["results"]}
+        self.assertEqual(stories["Market report"]["summary"], summary)
+        self.assertNotIn("summary", stories["Another story"])
+        self.assertEqual(EdmontonHeadline.objects.get(title="Market report").summary, summary)
