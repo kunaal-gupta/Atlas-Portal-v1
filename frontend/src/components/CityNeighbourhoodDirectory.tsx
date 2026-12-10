@@ -194,7 +194,7 @@ function NeighbourhoodSearch({ query, records, change, choose }: {
     setHighlight(-1);
   }
 
-  return <section className="relative z-10 min-w-0 flex-1 basis-56 sm:max-w-md" aria-label="Neighbourhood lookup"
+  return <section className="neighbourhood-lookup" aria-label="Neighbourhood lookup"
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
     <form className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 focus-within:border-indigo-500 dark:border-slate-700"
       onSubmit={event => {
@@ -327,8 +327,12 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
 
   return (
     <section className="home-panel mt-4 min-w-0" aria-labelledby="city-neighbourhood-directory">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="city-neighbourhood-directory" className="home-section-title">{title}</h2>
+      <div className="neighbourhood-toolbar">
+        <div className="neighbourhood-title-search">
+          <h2 id="city-neighbourhood-directory" className="home-section-title">{title}</h2>
+          <NeighbourhoodSearch query={query} records={filtered} change={value => changeFilter(setQuery, value)}
+            choose={record => { selectNeighbourhood(neighbourhoodKey(record)); setMode('map'); }} />
+        </div>
         <div role="group" aria-label="Neighbourhood view" className="flex rounded-lg border border-slate-200 p-0.5 dark:border-slate-700">
           <button type="button" onClick={() => setMode('map')} aria-pressed={mode === 'map'}
             className={`inline-flex items-center gap-2 ${controls} ${mode === 'map' ? 'bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200' : ''}`}>
@@ -343,15 +347,13 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
             <Columns2 aria-hidden="true" className="h-4 w-4" />Compare
           </button>
         </div>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <NeighbourhoodSearch query={query} records={filtered} change={value => changeFilter(setQuery, value)}
-          choose={record => { selectNeighbourhood(neighbourhoodKey(record)); setMode('map'); }} />
-        <button type="button" aria-haspopup="dialog" onClick={() => filterDialog.current?.showModal()}
-          className={`inline-flex min-h-10 items-center gap-2 border border-slate-200 dark:border-slate-700 ${controls}`}>
-          <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
-          {filterTitle}
-        </button>
+        {mode === 'list' && (
+          <button type="button" aria-haspopup="dialog" onClick={() => filterDialog.current?.showModal()}
+            className={`inline-flex min-h-10 items-center gap-2 border border-slate-200 dark:border-slate-700 ${controls}`}>
+            <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+            Filters
+          </button>
+        )}
       </div>
       <dialog ref={filterDialog} aria-labelledby={filterHeading}
         className="fixed bottom-auto left-1/2 right-auto top-1/2 !m-0 -translate-x-1/2 -translate-y-1/2 max-h-[84dvh] w-[calc(100%_-_1.5rem)] max-w-2xl overflow-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/55 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
@@ -435,7 +437,7 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
             : <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">{filtered.length.toLocaleString('en-CA')} matching records</p>}
           {mode === 'map' ? (
             <Suspense fallback={<p role="status">Loading map…</p>}>
-              <BoundaryMap records={mapRecords} selected={selected} compared={compare ? comparison : undefined} onSelect={selectNeighbourhood} onActivitySelect={selectActivity} permitNeighbourhood={activeRecord?.name || ''} options={options} enabled={enabled} permitYear={permitYear} />
+              <BoundaryMap records={mapRecords} selected={selected} onOpenFilters={() => filterDialog.current?.showModal()} compared={compare ? comparison : undefined} onSelect={selectNeighbourhood} onActivitySelect={selectActivity} permitNeighbourhood={activeRecord?.name || ''} options={options} enabled={enabled} permitYear={permitYear} />
             </Suspense>
           ) : data && (filtered.length ? <>
             <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
