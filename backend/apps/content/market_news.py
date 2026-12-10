@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+from dataclasses import dataclass, field
 from datetime import timedelta
 from hashlib import sha256
 from html.parser import HTMLParser
@@ -36,7 +37,7 @@ MARKET_TERMS = re.compile(
     r"homes|realtors?|property (?:sales|prices|market))\b",
     re.IGNORECASE,
 )
-CACHE_KEY = "atlas:edmonton-market-news:v3"
+CACHE_KEY = "atlas:edmonton-market-news:v4"
 RETENTION = timedelta(days=30)
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
@@ -170,34 +171,62 @@ def google_thumbnail_url(src):
     return ""
 
 
+@dataclass
+class ThumbnailScope:
+    tag: str
+    story_ids: set[str] = field(default_factory=set)
+    images: set[str] = field(default_factory=set)
+    article_count: int = 0
+
+
 class GoogleNewsThumbnails(HTMLParser):
-    """Associate an image with the story link in the same Google News article."""
+    """Match media inside an article or its adjacent figure by Google story ID."""
 
     def __init__(self):
         super().__init__()
         self.images = {}
-        self.depth = 0
-        self.story_ids = set()
-        self.image = ""
+        self.scopes: list[ThumbnailScope] = []
 
     def handle_starttag(self, tag, attrs):
-        if tag == "article":
-            if not self.depth:
-                self.story_ids.clear()
-                self.image = ""
-            self.depth += 1
-        elif self.depth and tag == "a":
-            if story := google_story_id(dict(attrs).get("href") or ""):
-                self.story_ids.add(story)
-        elif self.depth and tag == "img" and not self.image:
-            attributes = dict(attrs)
-            self.image = google_thumbnail_url(attributes.get("data-src") or attributes.get("src") or "")
+        if tag in ("article", "div", "figure"):
+            self.scopes.append(ThumbnailScope(tag))
+            return
+        if tag not in ("a", "img", "source"):
+            return
+
+        target = next((scope for scope in reversed(self.scopes)
+                       if scope.tag == "article" or (scope.tag == "figure" and tag != "a")), None)
+        if target is None:
+            return
+        attributes = dict(attrs)
+        if tag == "a":
+            if story := google_story_id(attributes.get("href") or ""):
+                target.story_ids.add(story)
+        elif not target.images:
+            candidates = [attributes.get("data-src"), attributes.get("src")]
+            srcset = attributes.get("data-srcset") or attributes.get("srcset") or ""
+            candidates.extend(entry.split()[0] for entry in srcset.split(",") if entry.strip())
+            if photo := next((url for candidate in candidates if candidate
+                              and (url := google_thumbnail_url(candidate))), ""):
+                target.images.add(photo)
 
     def handle_endtag(self, tag):
-        if tag == "article" and self.depth:
-            self.depth -= 1
-            if not self.depth and len(self.story_ids) == 1 and self.image:
-                self.images.setdefault(next(iter(self.story_ids)), self.image)
+        if not self.scopes or self.scopes[-1].tag != tag:
+            return
+        scope = self.scopes.pop()
+        if tag == "article" or (tag == "div" and scope.article_count == 1):
+            if len(scope.story_ids) == 1 and len(scope.images) == 1:
+                self.images.setdefault(next(iter(scope.story_ids)), next(iter(scope.images)))
+        if tag == "article" and self.scopes and self.scopes[-1].tag == "div":
+            parent = self.scopes[-1]
+            parent.article_count += 1
+            parent.story_ids.update(scope.story_ids)
+        if tag == "figure" and self.scopes:
+            article = next((item for item in reversed(self.scopes) if item.tag == "article"), None)
+            if article is not None:
+                article.images.update(scope.images)
+            elif self.scopes[-1].tag == "div":
+                self.scopes[-1].images.update(scope.images)
 
 
 def add_google_thumbnails(headlines, query):

@@ -117,7 +117,10 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
                     <span className="min-w-0 truncate">{publisher}</span>
                     {date && Number.isFinite(date.getTime()) && <time className="shrink-0" dateTime={date.toISOString()}>{dateFormat.format(date)}</time>}
                   </span>
-                  <span className="news-story-title">{title}</span>
+                  <span className="news-story-headline">
+                    <span className="news-story-title">{title}</span>
+                    <ArrowUpRight aria-hidden="true" size={16} className="news-story-arrow" />
+                  </span>
                 </span>
               </a>
             </li>

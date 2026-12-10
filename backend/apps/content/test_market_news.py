@@ -138,3 +138,38 @@ class EdmontonNewsTests(TestCase):
         self.assertNotIn("image_url", results["Unmatched"])
         self.assertEqual(EdmontonHeadline.objects.get(title="Matched").image_url, thumbnail)
         self.assertTrue(read_feed.call_args.args[1].startswith("/search?"))
+
+    @override_settings(APITUBE_API_KEY="")
+    @patch("apps.content.market_news.read_feed")
+    def test_matches_an_adjacent_figure_without_borrowing_another_storys_photo(self, read_feed):
+        self.client.force_authenticate(self.user)
+        published = format_datetime(timezone.now() - timedelta(days=1))
+        items = "".join(f"""<item>
+          <title>{story}</title>
+          <link>https://news.google.com/rss/articles/{story}</link>
+          <pubDate>{published}</pubDate>
+        </item>""" for story in ["WithPhoto", "WithoutPhoto", "Ambiguous"])
+        read_feed.side_effect = [
+            f"<rss><channel>{items}</channel></rss>".encode(),
+            b"""<div>
+              <div>
+                <article><a href="./read/WithPhoto">With photo</a></article>
+                <figure><picture><source srcset="https://lh3.googleusercontent.com/story-photo 480w">
+                  <img src="data:image/gif;base64,placeholder"></picture></figure>
+              </div>
+              <div><article><a href="./read/WithoutPhoto">Without photo</a></article></div>
+              <div>
+                <article><a href="./read/Ambiguous">Ambiguous</a></article>
+                <article><a href="./read/Another">Another</a></article>
+                <figure><img src="https://lh3.googleusercontent.com/unassigned"></figure>
+              </div>
+            </div>""",
+        ]
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        images = {item["title"]: item.get("image_url") for item in response.json()["results"]}
+        self.assertEqual(images, {
+            "WithPhoto": "https://lh3.googleusercontent.com/story-photo",
+            "WithoutPhoto": None,
+            "Ambiguous": None,
+        })
