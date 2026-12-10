@@ -107,3 +107,34 @@ class EdmontonNewsTests(TestCase):
         cache.clear()
         self.assertEqual(self.client.get(self.url).json(), response.json())
         self.assertEqual(EdmontonHeadline.objects.count(), 1)
+
+    @override_settings(APITUBE_API_KEY="")
+    @patch("apps.content.market_news.read_feed")
+    def test_fills_missing_thumbnail_from_the_matching_google_story(self, read_feed):
+        self.client.force_authenticate(self.user)
+        published = format_datetime(timezone.now() - timedelta(days=1))
+        articles = "".join(f"""<item>
+          <title>{story}</title>
+          <link>https://news.google.com/rss/articles/{story}?oc=5</link>
+          <pubDate>{published}</pubDate>
+        </item>""" for story in ["Matched", "Unmatched"])
+        read_feed.side_effect = [
+            f"<rss><channel>{articles}</channel></rss>".encode(),
+            b"""<article>
+              <img src="https://t2.gstatic.com/faviconV2?client=NEWS">
+              <a href="./read/Other">An unrelated story</a>
+              <img src="https://lh3.googleusercontent.com/other-story">
+            </article>
+            <article>
+              <figure><img src="./api/attachments/matched-thumbnail=w240-h160"></figure>
+              <a href="./read/Matched?hl=en-CA">Matched</a>
+            </article>""",
+        ]
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        results = {item["title"]: item for item in response.json()["results"]}
+        thumbnail = "https://news.google.com/api/attachments/matched-thumbnail=w240-h160"
+        self.assertEqual(results["Matched"]["image_url"], thumbnail)
+        self.assertNotIn("image_url", results["Unmatched"])
+        self.assertEqual(EdmontonHeadline.objects.get(title="Matched").image_url, thumbnail)
+        self.assertTrue(read_feed.call_args.args[1].startswith("/search?"))

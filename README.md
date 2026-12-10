@@ -247,8 +247,9 @@ tabs. Edmonton real estate headlines use Google News RSS, with APITube as
 an optional fallback when `APITUBE_API_KEY` is configured. Atlas stores a
 rolling 30-day archive of the headlines the providers return. Imports deduplicate
 articles, remove expired rows, and retain recent rows during upstream outages.
-When the feed includes an image URL, Atlas stores that URL and uses it for the
-story thumbnail. Stories without a usable source image display as text-only rows.
+Atlas uses the RSS image URL when available. For other stories it checks the
+Google News search page and matches its thumbnails by Google story ID. Stories
+without a usable source image display as text-only rows.
 
 Run `python manage.py migrate` and `python manage.py sync_edmonton_news` from
 `backend/` to populate the archive. The portal refreshes the feed on demand
