@@ -161,7 +161,7 @@ existing file. An SMTP password is unnecessary for Microsoft Graph.
 
 ### Outlook calendar connection
 
-The Resources → Calendar page reads and writes the mailbox's Outlook calendar
+The calendar at `/resources/calendar/` reads and writes the mailbox's Outlook calendar
 directly through Microsoft Graph. Events created, edited, or deleted in Atlas
 therefore appear in Outlook immediately, and Outlook changes appear in Atlas on
 refresh. Microsoft credentials are used only by Django and are never sent to the
