@@ -12,6 +12,14 @@ const dateFormat = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'nume
 
 type Feed<T> = { items: T[]; status: 'loading' | 'ready' | 'error' };
 
+function storyStride(carousel: HTMLUListElement) {
+  const [first, second] = carousel.children;
+  return first && second
+    ? second.getBoundingClientRect().left - first.getBoundingClientRect().left
+    : carousel.clientWidth;
+}
+
+
 function StoryThumbnail({ src, fallback }: { src?: string; fallback: string }) {
   const [failed, setFailed] = useState(false);
   const sourcePhoto = failed ? undefined : src;
@@ -27,6 +35,7 @@ function StoryThumbnail({ src, fallback }: { src?: string; fallback: string }) {
 export default function NewsUpdates({ expanded = false }: { expanded?: boolean }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>('Real Estate');
   const [position, setPosition] = useState(0);
+  const [cardsPerView, setCardsPerView] = useState(1);
   const [paused, setPaused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -62,16 +71,33 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
   const visibleStories = !expanded && featuredIndex > 0
     ? [stories[featuredIndex], ...stories.slice(0, featuredIndex), ...stories.slice(featuredIndex + 1)]
     : stories;
-  const hasCarousel = !expanded && visibleStories.length > 1;
+  const lastPosition = Math.max(0, visibleStories.length - cardsPerView);
+  const hasCarousel = !expanded && lastPosition > 0;
+
+  useEffect(() => {
+    const carousel = track.current;
+    if (expanded || !carousel) return;
+    const resize = () => {
+      const columns = Number(getComputedStyle(carousel).getPropertyValue('--news-cards')) || 1;
+      setCardsPerView(columns);
+      const stride = storyStride(carousel);
+      setPosition(stride ? Math.min(Math.max(0, visibleStories.length - columns), Math.round(carousel.scrollLeft / stride)) : 0);
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(carousel);
+    return () => observer.disconnect();
+  }, [expanded, tab, visibleStories.length]);
+
   const move = useCallback((step: number) => {
     const carousel = track.current;
     if (!carousel || !hasCarousel) return;
-    const next = (position + step + visibleStories.length) % visibleStories.length;
+    const next = (position + step + lastPosition + 1) % (lastPosition + 1);
     carousel.scrollTo({
-      left: next * carousel.clientWidth,
+      left: next * storyStride(carousel),
       behavior: Math.abs(next - position) > 1 ? 'instant' : 'auto',
     });
-  }, [hasCarousel, position, visibleStories.length]);
+  }, [hasCarousel, lastPosition, position]);
 
   const rotating = hasCarousel && !paused && !hovered && !focused && !touching;
   useEffect(() => {
@@ -91,14 +117,9 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
       onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
       <div className="news-heading-row">
         <h2 id="news-heading" className="home-section-title">News &amp; updates</h2>
-        {!expanded && <a href="/resources/news-and-events/#news" aria-label={external ? 'View all Edmonton real estate news' : 'View all Atlas updates'} className="news-more">
-          View all <ArrowUpRight aria-hidden="true" size={14} />
-        </a>}
-      </div>
-      <div className="news-toolbar">
         <div role="group" aria-label="News category" className="news-categories">
           {tabs.map(name => (
-            <button key={name} type="button" aria-pressed={tab === name} onClick={() => {
+            <button key={name} type="button" data-category={name} aria-pressed={tab === name} onClick={() => {
               if (name !== tab) {
                 setPosition(0);
                 setTab(name);
@@ -108,9 +129,12 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
             </button>
           ))}
         </div>
+        {!expanded && <a href="/resources/news-and-events/#news" aria-label={external ? 'View all Edmonton real estate news' : 'View all Atlas updates'} className="news-more">
+          View all <ArrowUpRight aria-hidden="true" size={14} />
+        </a>}
         {hasCarousel && <div className="news-carousel-controls" role="group" aria-label="Browse stories">
           <button type="button" aria-label="Previous story" onClick={() => move(-1)}><ChevronLeft size={16} aria-hidden="true" /></button>
-          <span aria-live={rotating ? 'off' : 'polite'}>{position + 1} / {visibleStories.length}</span>
+          <span aria-live={rotating ? 'off' : 'polite'}>{position + 1}{cardsPerView > 1 ? `–${Math.min(position + cardsPerView, visibleStories.length)}` : ''} / {visibleStories.length}</span>
           <button type="button" aria-label="Next story" onClick={() => move(1)}><ChevronRight size={16} aria-hidden="true" /></button>
           <button type="button" aria-label={paused ? 'Resume news rotation' : 'Pause news rotation'} onClick={() => setPaused(value => !value)}>
             {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
@@ -126,8 +150,8 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
         onTouchEnd={hasCarousel ? () => setTouching(false) : undefined}
         onTouchCancel={hasCarousel ? () => setTouching(false) : undefined}
         onScroll={hasCarousel ? event => {
-          const { scrollLeft, clientWidth } = event.currentTarget;
-          if (clientWidth) setPosition(Math.min(visibleStories.length - 1, Math.round(scrollLeft / clientWidth)));
+          const stride = storyStride(event.currentTarget);
+          if (stride) setPosition(Math.max(0, Math.min(lastPosition, Math.round(event.currentTarget.scrollLeft / stride))));
         } : undefined}>
         {visibleStories.map(({ title, url, publishedAt, publisher, imageUrl, summary, fallback }, index) => {
           const date = publishedAt ? new Date(publishedAt) : null;

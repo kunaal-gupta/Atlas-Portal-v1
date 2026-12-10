@@ -190,9 +190,25 @@
         --news-accent: #a6e1d5;
         --news-selected: #21413f;
       }
-      .news-categories { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 14px; }
-      .news-categories button { min-height: 36px; padding: 5px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--news-muted); font-size: 13px; font-weight: 650; cursor: pointer; }
-      .news-categories button:hover, .news-categories button[aria-pressed="true"] { background: var(--news-selected); color: var(--news-accent); }
+      .news-categories { display: flex; flex-wrap: wrap; gap: 5px; }
+      .news-categories button {
+        --category-bg: #e3f2eb;
+        --category-text: #24584e;
+        --category-active: #215b50;
+        min-height: 32px;
+        padding: 4px 10px;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        background: var(--category-bg);
+        color: var(--category-text);
+        font-size: 12px;
+        font-weight: 650;
+        cursor: pointer;
+      }
+      .news-categories button[data-category="Brokerage"] { --category-bg: #f8ecd9; --category-text: #744b23; --category-active: #78501f; }
+      .news-categories button[data-category="Training"] { --category-bg: #f1e8f4; --category-text: #603d68; --category-active: #644171; }
+      .news-categories button:hover { border-color: var(--category-text); }
+      .news-categories button[aria-pressed="true"] { background: var(--category-active); color: #fff; }
       .news-story-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
@@ -201,22 +217,24 @@
         padding: 0;
         list-style: none;
       }
-      .news-heading-row, .news-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
-      .news-heading-row .news-more { min-height: 28px; margin: 0; }
-      .news-toolbar { margin-bottom: 6px; }
-      .news-toolbar .news-categories { margin: 4px 0; }
+      .news-heading-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 9px; }
+      .news-heading-row .news-more { min-height: 28px; margin: 0 0 0 auto; }
       .news-carousel-controls { display: flex; align-items: center; gap: 4px; margin-left: auto; color: var(--news-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
       .news-carousel-controls button { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--news-border); border-radius: 8px; background: var(--news-card-bg); color: var(--news-accent); cursor: pointer; }
       .news-carousel-controls button:hover { background: var(--news-selected); }
       .news-story-grid-home {
+        --news-cards: 1;
+        --news-gap: 8px;
         display: flex;
-        gap: 0;
+        gap: var(--news-gap);
         overflow-x: auto;
         scroll-snap-type: x mandatory;
         scrollbar-width: none;
       }
       .news-story-grid-home::-webkit-scrollbar { display: none; }
-      .news-story-grid-home > li { flex: 0 0 100%; scroll-snap-align: start; }
+      .news-story-grid-home > li { flex: 0 0 calc((100% - (var(--news-cards) - 1) * var(--news-gap)) / var(--news-cards)); scroll-snap-align: start; }
+      @container (min-width: 440px) { .news-story-grid-home { --news-cards: 2; } }
+      @container (min-width: 660px) { .news-story-grid-home { --news-cards: 3; } }
       @media (prefers-reduced-motion: no-preference) {
         .news-story-grid-home { scroll-behavior: smooth; }
       }
@@ -255,11 +273,30 @@
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
       }
-      @container (min-width: 340px) {
-        .news-story-grid-home .news-story { flex-direction: row; align-items: center; }
-        .news-story-grid-home .news-story-image { flex: none; width: clamp(92px, 26%, 156px); align-self: stretch; }
-        .news-story-grid-home .news-story-content { flex: 1; }
-      }
+      .news-story-grid-home .news-story-image { flex: none; height: clamp(64px, 11cqi, 100px); aspect-ratio: auto; }
+      .news-story-grid-home .news-story-content { padding: 7px 9px; }
+      .news-story-grid-home .news-story-title { font-size: 14px; }
+      .news-story-grid-home .news-story-summary { -webkit-line-clamp: 1; }
+      .calculator-embed-heading { margin-bottom: 8px; }
+      .calculator-embed [role="tablist"] { margin-bottom: 10px; gap: 5px; }
+      .calculator-embed [role="tab"] { min-height: 36px; padding: 5px 9px; font-size: 13px; }
+      .calculator-embed .calculator-card { padding: 10px 12px; }
+      .calculator-embed .calculator-card h2 { font-size: 16px; line-height: 1.25; }
+      .calculator-embed .calculator-input { height: 34px; }
+      .calculator-embed .calculator-result-row { padding-block: 4px; }
+      .calculator-embed .calculator-mortgage > details { margin-top: 8px; }
+      .calculator-embed .calculator-mortgage > details > summary { font-size: 14px; }
+      .calculator-embed .calculator-mortgage-columns { display: grid; gap: 9px; }
+      .calculator-embed .calculator-field-grid { display: grid; gap: 8px; }
+      .calculator-embed .calculator-payment { margin: 8px 0; padding: 8px 10px; }
+      .calculator-embed [data-mortgage-payment] { font-size: 23px; }
+      .calculator-embed :is(.calculator-disclosure, .calculator-ownership) { margin-top: 8px; border-top: 1px solid #dce6e4; padding-top: 6px; }
+      .dark .calculator-embed :is(.calculator-disclosure, .calculator-ownership) { border-color: #344959; }
+      .calculator-embed .calculator-disclosure > summary { cursor: pointer; font-size: 13px; font-weight: 650; }
+      .calculator-embed .calculator-disclosure > .calculator-field-grid { margin-top: 8px; }
+      @media (min-width: 480px) { .calculator-embed .calculator-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      @media (min-width: 850px) { .calculator-embed .calculator-mortgage-columns { grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); } }
+      @media (min-width: 1200px) { .calculator-embed .calculator-field-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
       .welcome-surface {
         min-height: clamp(140px, calc(8vw + 48px), 156px);
         background: linear-gradient(90deg, rgb(21 25 26 / 0.9), rgb(21 25 26 / 0.55) 55%, rgb(21 25 26 / 0.12)),

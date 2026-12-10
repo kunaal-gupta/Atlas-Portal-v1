@@ -4,38 +4,78 @@ import { CategorySectionContext } from '../../components/shared/CategoryOverview
 import { calculateCommission, calculateMortgage, calculateDownPayment, calculateGST, calculatePricePerSquareFoot, calculateSellerProceeds, mortgageDefaults, commissionDefaults, type CommissionInput, type MortgageInput, type PaymentFrequency, type SellerProceedsInput } from '../../lib/calculators';
 
 const money = (value: number) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 2 }).format(value);
-const panel = 'min-w-0 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 sm:p-5';
-const inputStyle = 'mt-1 h-10 w-full min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-800';
+const panel = 'calculator-card min-w-0 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900 sm:p-5';
+const inputStyle = 'calculator-input mt-1 h-10 w-full min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-800';
 function NumberField({ label, value, onChange, min = 0, max, step = 'any', hint }: { label: string; value: number; onChange: (value: number) => void; min?: number; max?: number; step?: number | 'any'; hint?: string }) {
   const id = useId();
   return <div className="min-w-0"><label htmlFor={id} className="block text-sm font-medium">{label}</label><input id={id} type="number" inputMode="decimal" min={min} max={max} step={step} value={Number.isFinite(value) ? value : ''} onChange={event => onChange(event.target.valueAsNumber)} aria-describedby={hint ? `${id}-hint` : undefined} className={inputStyle} />{hint && <p id={`${id}-hint`} className="mt-1 text-xs text-slate-500">{hint}</p>}</div>;
 }
-function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) { return <div className={`flex items-start justify-between gap-4 py-2 text-sm ${strong ? 'font-semibold' : ''}`}><dt className="min-w-0 flex-1 text-slate-500 dark:text-slate-400">{label}</dt><dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{value}</dd></div>; }
+function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) { return <div className={`flex items-start justify-between gap-4 py-2 text-sm calculator-result-row ${strong ? 'font-semibold' : ''}`}><dt className="min-w-0 flex-1 text-slate-500 dark:text-slate-400">{label}</dt><dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{value}</dd></div>; }
 function exportSchedule(rows: ReturnType<typeof calculateMortgage>['years']) {
   const text = ['Year,Opening balance,Principal paid,Interest paid,Payments,Closing balance', ...rows.map(row => [row.year, row.opening.toFixed(2), row.principal.toFixed(2), row.interest.toFixed(2), row.payments.toFixed(2), row.closing.toFixed(2)].join(','))].join('\n');
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8;' }));
   const link = document.createElement('a'); link.href = url; link.download = 'atlas-mortgage-amortization.csv'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function MortgageCalculator() {
+function MortgageCalculator({ compact = false }: { compact?: boolean }) {
   const [input, setInput] = useState<MortgageInput>(mortgageDefaults);
   const set = <K extends keyof MortgageInput>(key: K, value: MortgageInput[K]) => setInput(current => ({ ...current, [key]: value }));
   let result: ReturnType<typeof calculateMortgage> | null = null, error = '';
   try { result = calculateMortgage(input); } catch (reason) { error = reason instanceof Error ? reason.message : 'Review your inputs.'; }
   const field = (key: keyof MortgageInput, label: string, hint?: string) => <NumberField label={label} value={input[key] as number} onChange={value => set(key, value)} hint={hint} />;
-  return <div className="space-y-4">
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+  const paymentFields = (
+    <div className="calculator-field-grid grid gap-4 sm:grid-cols-2">
+      <label className="text-sm font-medium">Payment frequency
+        <select aria-label="Payment frequency" value={input.frequency}
+          onChange={event => set('frequency', event.target.value as PaymentFrequency)} className={inputStyle}>
+          <option value="monthly">Monthly</option>
+          <option value="biweekly">Biweekly (26/year)</option>
+          <option value="weekly">Weekly (52/year)</option>
+          <option value="accelerated-biweekly">Accelerated biweekly</option>
+          <option value="accelerated-weekly">Accelerated weekly</option>
+        </select>
+      </label>
+      <label className="text-sm font-medium">Interest compounding
+        <select aria-label="Interest compounding" value={input.compounding}
+          onChange={event => set('compounding', event.target.value as MortgageInput['compounding'])} className={inputStyle}>
+          <option value="semiannual">Semiannual — Canadian fixed-rate model</option>
+          <option value="monthly">Monthly compounding</option>
+        </select>
+      </label>
+      {field('extraMonthly', 'Extra payment per month ($)', 'Converted to your selected payment frequency.')}
+      {field('insurancePremium', 'Financed mortgage insurance ($)', 'Enter a lender-quoted premium if applicable; not calculated automatically.')}
+    </div>
+  );
+  const longTermResults = result && <>
+    <Row label={`Balance after ${input.termYears} years`} value={money(result.termBalance)} />
+    <Row label="Principal paid during term" value={money(result.termPrincipal)} />
+    <Row label="Interest paid during term" value={money(result.termInterest)} />
+    <Row label="Estimated payoff" value={`${result.payoffYears.toFixed(1)} years`} />
+    <Row label="Total interest over amortization" value={money(result.totalInterest)} />
+    <Row label="Total mortgage payments" value={money(result.totalPayments)} />
+  </>;
+  const estimateNote = <p className="mt-4 text-xs leading-5 text-slate-500">Estimates assume the same rate for the full amortization, including after the mortgage term. Accelerated payments can shorten repayment. Actual lender rounding, terms, insurance taxes, and prepayment limits may differ.</p>;
+  return <div className="space-y-4 calculator-mortgage">
+    <div className="calculator-mortgage-columns grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
       <div className={panel}>
         <div className="mb-4 flex items-center justify-between gap-2"><h2 className="text-xl font-semibold">Mortgage assumptions</h2><button type="button" onClick={() => setInput(mortgageDefaults)} className="rounded-lg px-2 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">Reset</button></div>
-        <fieldset className="min-w-0"><legend className="mb-3 text-sm font-semibold text-indigo-700 dark:text-indigo-300">Purchase & financing</legend><div className="grid gap-4 sm:grid-cols-2">{field('price', 'Purchase price ($)')}{field('downPayment', 'Down payment ($)')}<NumberField label="Down payment (%)" value={input.price > 0 ? Math.round(input.downPayment / input.price * 10000) / 100 : 0} onChange={value => set('downPayment', input.price * value / 100)} max={100} />{field('rate', 'Annual interest rate (%)')}<NumberField label="Amortization (years)" value={input.amortizationYears} min={1} max={50} onChange={value => set('amortizationYears', value)} /><NumberField label="Mortgage term (years)" value={input.termYears} min={1 / 12} max={input.amortizationYears} onChange={value => set('termYears', value)} /></div></fieldset>
-        <fieldset className="min-w-0 mt-5 border-t border-slate-100 pt-4 dark:border-slate-700"><legend className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Payment options</legend><div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Payment frequency<select aria-label="Payment frequency" value={input.frequency} onChange={event => set('frequency', event.target.value as PaymentFrequency)} className={inputStyle}><option value="monthly">Monthly</option><option value="biweekly">Biweekly (26/year)</option><option value="weekly">Weekly (52/year)</option><option value="accelerated-biweekly">Accelerated biweekly</option><option value="accelerated-weekly">Accelerated weekly</option></select></label><label className="text-sm font-medium">Interest compounding<select aria-label="Interest compounding" value={input.compounding} onChange={event => set('compounding', event.target.value as MortgageInput['compounding'])} className={inputStyle}><option value="semiannual">Semiannual — Canadian fixed-rate model</option><option value="monthly">Monthly compounding</option></select></label>{field('extraMonthly', 'Extra payment per month ($)', 'Converted to your selected payment frequency.')}{field('insurancePremium', 'Financed mortgage insurance ($)', 'Enter a lender-quoted premium if applicable; not calculated automatically.')}</div></fieldset>
-        <details className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-700" open><summary className="cursor-pointer text-sm font-semibold">Ownership costs</summary><div className="mt-3 grid gap-4 sm:grid-cols-2">{field('propertyTaxAnnual', 'Annual property tax ($)')}{field('homeInsuranceAnnual', 'Annual home insurance ($)')}{field('condoMonthly', 'Monthly condo fees ($)')}{field('utilitiesMonthly', 'Monthly utilities ($)')}</div></details>
+        <fieldset className="min-w-0"><legend className="mb-3 text-sm font-semibold text-indigo-700 dark:text-indigo-300">Purchase & financing</legend><div className="calculator-field-grid grid gap-4 sm:grid-cols-2">{field('price', 'Purchase price ($)')}{field('downPayment', 'Down payment ($)')}<NumberField label="Down payment (%)" value={input.price > 0 ? Math.round(input.downPayment / input.price * 10000) / 100 : 0} onChange={value => set('downPayment', input.price * value / 100)} max={100} />{field('rate', 'Annual interest rate (%)')}<NumberField label="Amortization (years)" value={input.amortizationYears} min={1} max={50} onChange={value => set('amortizationYears', value)} /><NumberField label="Mortgage term (years)" value={input.termYears} min={1 / 12} max={input.amortizationYears} onChange={value => set('termYears', value)} /></div></fieldset>
+        {compact
+          ? <details className="calculator-disclosure"><summary>Payment options</summary>{paymentFields}</details>
+          :         <fieldset className="min-w-0 mt-5 border-t border-slate-100 pt-4 dark:border-slate-700"><legend className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Payment options</legend>{paymentFields}</fieldset>}
+        <details className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-700 calculator-ownership" open={!compact}><summary className="cursor-pointer text-sm font-semibold">Ownership costs</summary><div className="mt-3 grid gap-4 sm:grid-cols-2">{field('propertyTaxAnnual', 'Annual property tax ($)')}{field('homeInsuranceAnnual', 'Annual home insurance ($)')}{field('condoMonthly', 'Monthly condo fees ($)')}{field('utilitiesMonthly', 'Monthly utilities ($)')}</div></details>
       </div>
       <section aria-labelledby="mortgage-result-heading" className={`${panel} lg:sticky lg:top-40`}>
         <h2 id="mortgage-result-heading" className="text-xl font-semibold">Your mortgage estimate</h2>
         {error ? <p role="alert" className="mt-4 rounded-lg border border-slate-300 p-3 text-sm">{error}</p> : result && <>
-          <div className="my-4 rounded-lg bg-indigo-50 p-4 dark:bg-indigo-950"><p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">{input.frequency.replaceAll('-', ' ')} mortgage payment</p><p data-mortgage-payment className="mt-1 text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">{money(result.scheduledPayment)}</p><p className="mt-1 text-xs text-slate-500">Includes {money(result.extraPayment)} extra per payment.</p></div>
-          <dl className="divide-y divide-slate-100 dark:divide-slate-700"><Row label="Mortgage principal" value={money(result.principal)} /><Row label="Average monthly mortgage" value={money(result.monthlyMortgage)} /><Row label="Other monthly ownership costs" value={money(result.monthlyCosts)} /><Row label="Estimated monthly total" value={money(result.monthlyTotal)} strong /><Row label={`Balance after ${input.termYears} years`} value={money(result.termBalance)} /><Row label="Principal paid during term" value={money(result.termPrincipal)} /><Row label="Interest paid during term" value={money(result.termInterest)} /><Row label="Estimated payoff" value={`${(result.payoffYears).toFixed(1)} years`} /><Row label="Total interest over amortization" value={money(result.totalInterest)} /><Row label="Total mortgage payments" value={money(result.totalPayments)} /></dl>
-          <p className="mt-4 text-xs leading-5 text-slate-500">Estimates assume the same rate for the full amortization, including after the mortgage term. Accelerated payments can shorten repayment. Actual lender rounding, terms, insurance taxes, and prepayment limits may differ.</p>
+          <div className="calculator-payment my-4 rounded-lg bg-indigo-50 p-4 dark:bg-indigo-950"><p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">{input.frequency.replaceAll('-', ' ')} mortgage payment</p><p data-mortgage-payment className="mt-1 text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">{money(result.scheduledPayment)}</p><p className="mt-1 text-xs text-slate-500">Includes {money(result.extraPayment)} extra per payment.</p></div>
+          <dl className="divide-y divide-slate-100 dark:divide-slate-700"><Row label="Mortgage principal" value={money(result.principal)} /><Row label="Average monthly mortgage" value={money(result.monthlyMortgage)} /><Row label="Other monthly ownership costs" value={money(result.monthlyCosts)} /><Row label="Estimated monthly total" value={money(result.monthlyTotal)} strong />{!compact && longTermResults}</dl>
+          {compact ? (
+            <details className="calculator-disclosure">
+              <summary>Term and payoff details</summary>
+              <dl>{longTermResults}</dl>
+              {estimateNote}
+            </details>
+          ) : estimateNote}
         </>}
       </section>
     </div>
@@ -203,10 +243,10 @@ export default function CalculatorsPage({ onHome = false }: { onHome?: boolean }
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
 
   return (
-    <section aria-labelledby={`${id}-heading`} className={onHome ? 'home-panel mt-4 min-w-0' : 'mx-auto max-w-[1400px] px-5 py-6 lg:px-10'}>
-      <header className="mb-5">
+    <section aria-labelledby={`${id}-heading`} className={onHome ? 'home-panel calculator-embed mt-4 min-w-0' : 'mx-auto max-w-[1400px] px-5 py-6 lg:px-10'}>
+      <header className={onHome ? 'calculator-embed-heading' : 'mb-5'}>
         <Heading id={`${id}-heading`} className={onHome ? 'home-section-title' : `${embedded ? 'text-2xl' : 'text-3xl'} font-bold tracking-tight`}>Real estate calculators</Heading>
-        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Compare purchase, financing, and selling costs. Calculations run in your browser.</p>
+        {!onHome && <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Compare purchase, financing, and selling costs. Calculations run in your browser.</p>}
       </header>
       <div role="tablist" aria-label="Calculator type" className="mb-5 flex flex-wrap gap-2" onKeyDown={event => {
         const count = calculatorTabs.length;
@@ -232,7 +272,7 @@ export default function CalculatorsPage({ onHome = false }: { onHome?: boolean }
       </div>
       {calculatorTabs.map(({ id: name, View }, index) => (
         <div key={name} role="tabpanel" id={`${id}-${name}-panel`} aria-labelledby={`${id}-${name}-tab`} hidden={selected !== index}>
-          <View />
+          <View compact={onHome} />
         </div>
       ))}
       <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-slate-500">
