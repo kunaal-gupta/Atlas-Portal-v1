@@ -237,7 +237,7 @@ function NeighbourhoodSearch({ query, records, change, choose }: {
   </section>;
 }
 
-export default function CityNeighbourhoodDirectory() {
+export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbourhoods' }: { title?: string }) {
   const [data, setData] = useState<CityNeighbourhood[]>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -319,7 +319,7 @@ export default function CityNeighbourhoodDirectory() {
   return (
     <section className="home-panel mt-4 min-w-0" aria-labelledby="city-neighbourhood-directory">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="city-neighbourhood-directory" className="home-section-title">Edmonton neighbourhoods</h2>
+        <h2 id="city-neighbourhood-directory" className="home-section-title">{title}</h2>
         <div role="group" aria-label="Neighbourhood view" className="flex rounded-lg border border-slate-200 p-0.5 dark:border-slate-700">
           <button type="button" onClick={() => setMode('map')} aria-pressed={mode === 'map'}
             className={`inline-flex items-center gap-2 ${controls} ${mode === 'map' ? 'bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200' : ''}`}>

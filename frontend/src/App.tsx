@@ -9,6 +9,7 @@ import FaqPage from './pages/resources/FaqPage';
 import SupportDeskPage from './pages/workspace/SupportDeskPage';
 import IntelligencePage from './pages/neighbourhood/IntelligencePage';
 import HomeDashboard from './components/HomeDashboard';
+import CityNeighbourhoodDirectory from './components/CityNeighbourhoodDirectory';
 import WelcomeMetrics from './components/WelcomeMetrics';
 import AnnouncementBar from './components/AnnouncementBar';
 import CategoryOverview from './components/shared/CategoryOverview';
@@ -83,6 +84,7 @@ function HomePage() {
       </section>
       <div className="mt-3"><WelcomeMetrics /></div>
       <HomeDashboard />
+      <CityNeighbourhoodDirectory title="Neighbourhood Intelligence" />
     </div>
   );
 }
