@@ -12,14 +12,6 @@ const dateFormat = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'nume
 
 type Feed<T> = { items: T[]; status: 'loading' | 'ready' | 'error' };
 
-function storyStride(carousel: HTMLUListElement) {
-  const [first, second] = carousel.children;
-  return first && second
-    ? second.getBoundingClientRect().left - first.getBoundingClientRect().left
-    : carousel.clientWidth;
-}
-
-
 function StoryThumbnail({ src, fallback }: { src?: string; fallback: string }) {
   const [failed, setFailed] = useState(false);
   const sourcePhoto = failed ? undefined : src;
@@ -35,12 +27,12 @@ function StoryThumbnail({ src, fallback }: { src?: string; fallback: string }) {
 export default function NewsUpdates({ expanded = false }: { expanded?: boolean }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>('Real Estate');
   const [position, setPosition] = useState(0);
-  const [cardsPerView, setCardsPerView] = useState(1);
+  const [cardsPerPage, setCardsPerPage] = useState(2);
   const [paused, setPaused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [touching, setTouching] = useState(false);
-  const track = useRef<HTMLUListElement>(null);
+  const track = useRef<HTMLDivElement>(null);
   const [market, setMarket] = useState<Feed<EdmontonHeadline>>({ items: [], status: 'loading' });
   const [internal, setInternal] = useState<Feed<NewsItem>>({ items: [], status: 'loading' });
 
@@ -71,33 +63,35 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
   const visibleStories = !expanded && featuredIndex > 0
     ? [stories[featuredIndex], ...stories.slice(0, featuredIndex), ...stories.slice(featuredIndex + 1)]
     : stories;
-  const lastPosition = Math.max(0, visibleStories.length - cardsPerView);
-  const hasCarousel = !expanded && lastPosition > 0;
+  const pageCount = Math.ceil(visibleStories.length / cardsPerPage);
+  const hasCarousel = !expanded && pageCount > 1;
 
   useEffect(() => {
     const carousel = track.current;
     if (expanded || !carousel) return;
     const resize = () => {
-      const columns = Number(getComputedStyle(carousel).getPropertyValue('--news-cards')) || 1;
-      setCardsPerView(columns);
-      const stride = storyStride(carousel);
-      setPosition(stride ? Math.min(Math.max(0, visibleStories.length - columns), Math.round(carousel.scrollLeft / stride)) : 0);
+      const columns = Number(getComputedStyle(carousel).getPropertyValue('--news-columns')) || 1;
+      const count = columns * 2;
+      if (count !== cardsPerPage) {
+        setCardsPerPage(count);
+        setPosition(0);
+      }
     };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(carousel);
     return () => observer.disconnect();
-  }, [expanded, tab, visibleStories.length]);
+  }, [cardsPerPage, expanded, tab, visibleStories.length]);
 
   const move = useCallback((step: number) => {
     const carousel = track.current;
     if (!carousel || !hasCarousel) return;
-    const next = (position + step + lastPosition + 1) % (lastPosition + 1);
+    const next = (position + step + pageCount) % pageCount;
     carousel.scrollTo({
-      left: next * storyStride(carousel),
+      left: next * carousel.clientWidth,
       behavior: Math.abs(next - position) > 1 ? 'instant' : 'auto',
     });
-  }, [hasCarousel, lastPosition, position]);
+  }, [hasCarousel, pageCount, position]);
 
   const rotating = hasCarousel && !paused && !hovered && !focused && !touching;
   useEffect(() => {
@@ -109,6 +103,28 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
     return () => window.clearInterval(timer);
   }, [move, rotating, tab]);
 
+  const renderStory = ({ title, url, publishedAt, publisher, imageUrl, summary, fallback }: (typeof stories)[number], index: number) => {
+    const date = publishedAt ? new Date(publishedAt) : null;
+    return (
+      <li key={`${url}-${index}`} className={!expanded ? 'news-story-lead' : undefined}>
+        <a href={url} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}
+          className="news-story">
+          <StoryThumbnail key={imageUrl} src={imageUrl} fallback={fallback} />
+          <span className="news-story-content">
+            <span className="news-story-meta">
+              <span className="min-w-0 truncate">{publisher}</span>
+              {date && Number.isFinite(date.getTime()) && <time className="shrink-0" dateTime={date.toISOString()}>{dateFormat.format(date)}</time>}
+            </span>
+            <span className="news-story-headline">
+              <span className="news-story-title">{title}</span>
+              <ArrowUpRight aria-hidden="true" size={16} className="news-story-arrow" />
+            </span>
+            {summary && <span className="news-story-summary">{summary}</span>}
+          </span>
+        </a>
+      </li>
+    );
+  };
   return (
     <section id="news" aria-labelledby="news-heading" className={`home-panel news-section min-w-0${expanded ? ' mt-5' : ''}`}
       onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true); }}
@@ -134,7 +150,7 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
         </a>}
         {hasCarousel && <div className="news-carousel-controls" role="group" aria-label="Browse stories">
           <button type="button" aria-label="Previous story" onClick={() => move(-1)}><ChevronLeft size={16} aria-hidden="true" /></button>
-          <span aria-live={rotating ? 'off' : 'polite'}>{position + 1}{cardsPerView > 1 ? `–${Math.min(position + cardsPerView, visibleStories.length)}` : ''} / {visibleStories.length}</span>
+          <span aria-live={rotating ? 'off' : 'polite'}>{position * cardsPerPage + 1}–{Math.min((position + 1) * cardsPerPage, visibleStories.length)} / {visibleStories.length}</span>
           <button type="button" aria-label="Next story" onClick={() => move(1)}><ChevronRight size={16} aria-hidden="true" /></button>
           <button type="button" aria-label={paused ? 'Resume news rotation' : 'Pause news rotation'} onClick={() => setPaused(value => !value)}>
             {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
@@ -144,38 +160,22 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
       {status === 'loading' && <p role="status" className="py-2 text-sm text-slate-500">Loading news…</p>}
       {status === 'error' && <p role="status" className="py-2 text-sm text-slate-500">{external ? 'Edmonton headlines are unavailable.' : 'Atlas updates are unavailable.'}</p>}
       {status === 'ready' && !items.length && <p className="py-2 text-sm text-slate-500">No recent articles in this category.</p>}
-      {visibleStories.length > 0 && <ul key={tab} ref={track}
-        className={expanded ? 'news-story-grid' : 'news-story-grid news-story-grid-home'}
-        onTouchStart={hasCarousel ? () => setTouching(true) : undefined}
-        onTouchEnd={hasCarousel ? () => setTouching(false) : undefined}
-        onTouchCancel={hasCarousel ? () => setTouching(false) : undefined}
-        onScroll={hasCarousel ? event => {
-          const stride = storyStride(event.currentTarget);
-          if (stride) setPosition(Math.max(0, Math.min(lastPosition, Math.round(event.currentTarget.scrollLeft / stride))));
-        } : undefined}>
-        {visibleStories.map(({ title, url, publishedAt, publisher, imageUrl, summary, fallback }, index) => {
-          const date = publishedAt ? new Date(publishedAt) : null;
-          return (
-            <li key={`${url}-${index}`} className={!expanded ? 'news-story-lead' : undefined}>
-              <a href={url} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}
-                className="news-story">
-                <StoryThumbnail key={imageUrl} src={imageUrl} fallback={fallback} />
-                <span className="news-story-content">
-                  <span className="news-story-meta">
-                    <span className="min-w-0 truncate">{publisher}</span>
-                    {date && Number.isFinite(date.getTime()) && <time className="shrink-0" dateTime={date.toISOString()}>{dateFormat.format(date)}</time>}
-                  </span>
-                  <span className="news-story-headline">
-                    <span className="news-story-title">{title}</span>
-                    <ArrowUpRight aria-hidden="true" size={16} className="news-story-arrow" />
-                  </span>
-                  {summary && <span className="news-story-summary">{summary}</span>}
-                </span>
-              </a>
-            </li>
-          );
-        })}
-      </ul>}
+      {visibleStories.length > 0 && (expanded
+        ? <ul className="news-story-grid">{visibleStories.map(renderStory)}</ul>
+        : <div key={`${tab}-${cardsPerPage}`} ref={track} className="news-story-pages"
+            onTouchStart={hasCarousel ? () => setTouching(true) : undefined}
+            onTouchEnd={hasCarousel ? () => setTouching(false) : undefined}
+            onTouchCancel={hasCarousel ? () => setTouching(false) : undefined}
+            onScroll={hasCarousel ? event => {
+              const { scrollLeft, clientWidth } = event.currentTarget;
+              if (clientWidth) setPosition(Math.min(pageCount - 1, Math.round(scrollLeft / clientWidth)));
+            } : undefined}>
+            {Array.from({ length: pageCount }, (_, page) => (
+              <ul key={page} className="news-story-grid news-story-page">
+                {visibleStories.slice(page * cardsPerPage, (page + 1) * cardsPerPage).map(renderStory)}
+              </ul>
+            ))}
+          </div>)}
       {expanded && external && (
         <a href={edmontonSearch} target="_blank" rel="noreferrer" className="news-more">
           View all Edmonton real estate news

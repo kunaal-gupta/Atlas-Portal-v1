@@ -1,4 +1,4 @@
-import { SlidersHorizontal } from 'lucide-react';
+import { LoaderCircle, SlidersHorizontal } from 'lucide-react';
 import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { neighbourhoodKey, neighbourhoodName, type CityNeighbourhood } from '../api/cityData';
@@ -41,8 +41,9 @@ function boundaryStyle(record: CityNeighbourhood, options: BoundaryStyle, select
   };
 }
 
-export default function NeighbourhoodBoundaryMap({ records, selected, compared, onSelect, onActivitySelect, onOpenFilters, options, enabled, permitYear, permitNeighbourhood }: {
+export default function NeighbourhoodBoundaryMap({ records, loadingRecords, selected, compared, onSelect, onActivitySelect, onOpenFilters, options, enabled, permitYear, permitNeighbourhood }: {
   records: CityNeighbourhood[];
+  loadingRecords: boolean;
   selected: string;
   compared?: string[];
   onSelect: (key: string) => void;
@@ -206,8 +207,11 @@ export default function NeighbourhoodBoundaryMap({ records, selected, compared, 
           const area = boundaries.current?.getBounds();
           if (area?.isValid()) mapRef.current?.fitBounds(area, { padding: [16, 16], maxZoom: 14 });
         }}>Fit boundaries</button>
+      {loadingRecords && <div role="status" className="neighbourhood-map-loading">
+        <LoaderCircle size={17} className="motion-safe:animate-spin" aria-hidden="true" />Loading neighbourhoods…
+      </div>}
       <button type="button" className="neighbourhood-map-filter" aria-haspopup="dialog"
-        aria-label="Filters and map settings" title="Filters and map settings" onClick={onOpenFilters}>
+        aria-label="Map settings" title="Map settings" onClick={onOpenFilters}>
         <SlidersHorizontal size={20} aria-hidden="true" />
       </button>
     </div>
