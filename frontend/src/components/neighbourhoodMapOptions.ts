@@ -1,11 +1,11 @@
 import type { LayerData } from '../api/propertyIntelligence';
 
 export const neighbourhoodLayers = {
-  building: { label: 'Building permits', colour: '#2563eb' },
-  development: { label: 'Development permits', colour: '#ea580c' },
-  renewal: { label: 'Neighbourhood & alley renewal', colour: '#ac7716' },
-  historic: { label: 'Historic resources', colour: '#8a43ab' },
-  requests: { label: '311 requests', colour: '#d33b50' },
+  building: { label: 'Building permits', colour: '#2563eb', description: 'Construction, renovation, and demolition permit records.' },
+  development: { label: 'Development permits', colour: '#ea580c', description: 'Proposed development and changes in land use.' },
+  renewal: { label: 'Neighbourhood & alley renewal', colour: '#ac7716', description: 'City street, sidewalk, and alley renewal projects.' },
+  historic: { label: 'Historic resources', colour: '#8a43ab', description: 'Sites and buildings listed as historic resources.' },
+  requests: { label: '311 requests', colour: '#d33b50', description: 'City service requests grouped by location.' },
 };
 export type NeighbourhoodLayer = keyof typeof neighbourhoodLayers;
 
