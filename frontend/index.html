@@ -94,8 +94,8 @@
       .home-panel { padding: 16px; border: 1px solid #E2E8F0; border-radius: 20px; background: #fff; box-shadow: 0 5px 18px rgb(16 24 39 / 0.035); }
       .home-page .home-panel { padding: 12px; border-radius: 14px; }
       .dark .home-panel { border-color: #30465d; background: #101827; box-shadow: none; }
-      .activity-metrics { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
-      @media (min-width: 640px) { .activity-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+      .activity-metrics { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; }
+      @media (min-width: 640px) { .activity-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
       .activity-metric {
         display: flex;
         flex-direction: column;
@@ -113,7 +113,6 @@
       .activity-metric[data-tone="sage"] { --metric-accent: #83a886; }
       .activity-metric[data-tone="sand"] { --metric-accent: #d4ab65; }
       .activity-metric[data-tone="plum"] { --metric-accent: #b080a2; }
-      .activity-metric[data-tone="clay"] { --metric-accent: #cf8a74; }
       .dark .activity-metric {
         background: color-mix(in srgb, var(--metric-accent) 22%, #101827);
         box-shadow: 0 3px 8px rgb(0 0 0 / 0.28);
@@ -124,6 +123,13 @@
       }
       @media (hover: hover) and (prefers-reduced-motion: no-preference) {
         .activity-metric:hover { transform: translateY(-2px); }
+        .home-enter { animation: home-enter 240ms ease-out both; }
+        .home-enter[data-stage="activity"] { animation-delay: 50ms; }
+        .home-enter[data-stage="dashboard"] { animation-delay: 100ms; }
+        @keyframes home-enter {
+          from { opacity: 0.85; transform: translateY(5px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
       }
       .assessment-map-cluster { display: grid; place-items: center; border: 2px solid #fff; border-radius: 50%; background: #176879; color: #fff; font-size: 12px; font-weight: 700; box-shadow: 0 1px 5px #0004; }
       .assessment-map-point { border: 2px solid #fff; border-radius: 50%; background: #176879; box-shadow: 0 1px 4px #0005; }

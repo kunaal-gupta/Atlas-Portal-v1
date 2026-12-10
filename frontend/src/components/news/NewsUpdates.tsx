@@ -35,10 +35,10 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
   const external = tab === 'Real Estate';
   const status = external ? market.status : internal.status;
   const items = external ? market.items.map(article => ({
-    title: article.title, url: article.url, publisher: article.publisher, publishedAt: article.published_at,
+    title: article.title, url: article.url, publisher: article.publisher, publishedAt: article.published_at, imageUrl: article.image_url,
   })) : internal.items
     .filter(item => trainingPattern.test(`${item.title} ${item.keywords || ''}`) === (tab === 'Training'))
-    .map(item => ({ title: item.title, url: item.url || '/resources/news-and-events/', publisher: 'Atlas', publishedAt: item.published_at }));
+    .map(item => ({ title: item.title, url: item.url || '/resources/news-and-events/', publisher: 'Atlas', publishedAt: item.published_at, imageUrl: undefined }));
 
   return (
     <section id="news" aria-labelledby="news-heading" className={`home-panel min-w-0${expanded ? ' mt-5' : ''}`}>
@@ -57,13 +57,18 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
         {status === 'ready' && !items.length && <p className="py-2 text-sm text-slate-500">No recent articles in this category.</p>}
         {external && market.stale && <p className="text-xs text-slate-500">Showing previously fetched headlines.</p>}
         {!!items.length && <ul className="divide-y divide-slate-200 dark:divide-slate-700">
-          {items.slice(0, expanded ? 10 : 3).map(({ title, url, publishedAt, publisher }, index) => {
+          {items.slice(0, expanded ? (external ? 100 : 10) : 3).map(({ title, url, publishedAt, publisher, imageUrl }, index) => {
             const date = publishedAt ? new Date(publishedAt) : null;
             return (
               <li key={`${url}-${index}`}>
                 <a href={url} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}
                   className="flex items-center gap-3 rounded-md px-1 py-2 text-sm leading-snug hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <img src={categoryImages[tab]} alt="" loading="lazy" decoding="async" width={88} height={60}
+                  <img src={imageUrl || categoryImages[tab]} alt="" loading="lazy" decoding="async" width={88} height={60}
+                    referrerPolicy="no-referrer" onError={event => {
+                      if (event.currentTarget.getAttribute('src') !== categoryImages[tab]) {
+                        event.currentTarget.src = categoryImages[tab];
+                      }
+                    }}
                     className="h-[60px] w-[88px] shrink-0 rounded-md object-cover" />
                   <span className="min-w-0 flex-1">
                     <span className="flex justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">

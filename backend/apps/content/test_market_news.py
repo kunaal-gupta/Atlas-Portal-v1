@@ -1,4 +1,6 @@
 import json
+from datetime import timedelta
+from email.utils import format_datetime
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -6,10 +8,10 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
-from .market_news import CACHE_KEY
-from .models import PortalAccess
+from .models import EdmontonHeadline, PortalAccess
 
 
 class EdmontonNewsTests(TestCase):
@@ -31,8 +33,9 @@ class EdmontonNewsTests(TestCase):
         google.assert_called_once()
 
     @override_settings(APITUBE_API_KEY="test-key")
+    @patch("apps.content.market_news.fetch_google_headlines", return_value=[])
     @patch("apps.content.market_news.HTTPSConnection")
-    def test_filters_and_caches_headlines_then_serves_stale_on_failure(self, connection_class):
+    def test_filters_and_caches_headlines_then_serves_stale_on_failure(self, connection_class, google):
         self.client.force_authenticate(self.user)
         connection = connection_class.return_value
         upstream = connection.getresponse.return_value
@@ -41,7 +44,7 @@ class EdmontonNewsTests(TestCase):
             "title": "Edmonton home sales rise",
             "href": "https://publisher.example/homes?campaign=first",
             "source": {"domain": "publisher.example"},
-            "published_at": "2026-11-19T14:00:00Z",
+            "published_at": (timezone.now() - timedelta(days=1)).isoformat(),
         }
         upstream.read.return_value = json.dumps({"results": [
             article,
@@ -67,34 +70,40 @@ class EdmontonNewsTests(TestCase):
         self.assertEqual(self.client.get(self.url).json(), body)
         connection.request.assert_called_once()
 
-        cache.delete_many([CACHE_KEY, CACHE_KEY + ":refresh"])
+        cache.clear()
+        google.side_effect = OSError
         upstream.status = 429
         with self.assertLogs("apps.content.market_news", level="WARNING") as logs:
             self.assertEqual(self.client.get(self.url).json(), {**body, "stale": True})
-        self.assertIn("HTTP 429", logs.output[0])
+        self.assertTrue(any("HTTP 429" in line for line in logs.output))
         self.assertNotIn("test-key", logs.output[0])
 
     @override_settings(APITUBE_API_KEY="test-key")
     @patch("apps.content.market_news.read_feed")
-    def test_google_rss_supplies_headlines_when_apitube_has_no_matches(self, read_feed):
+    def test_google_archive_keeps_recent_images_and_rejects_expired_records(self, read_feed):
         self.client.force_authenticate(self.user)
-        read_feed.side_effect = [
-            b'{"results": [{"title": "Edmonton hockey news"}]}',
-            b"""<rss><channel><item>
-              <title>Edmonton home sales rise - Local Paper</title>
-              <link>https://news.google.com/rss/articles/story</link>
-              <pubDate>Thu, 19 Nov 2026 14:00:00 GMT</pubDate>
-              <source>Local Paper</source>
-            </item></channel></rss>""",
-        ]
+        recent = (timezone.now() - timedelta(days=2)).replace(microsecond=0)
+        expired = recent - timedelta(days=30)
+        image = "https://lh3.googleusercontent.com/example"
+        articles = "".join(f"""<item>
+          <title>Edmonton home sales {suffix} - Local Paper</title>
+          <link>https://news.google.com/rss/articles/{suffix}</link>
+          <pubDate>{format_datetime(date)}</pubDate>
+          <source>Local Paper</source>
+          <media:thumbnail url="{image}" />
+        </item>""" for suffix, date in [("rise", recent), ("older", expired)])
+        read_feed.return_value = f'<rss xmlns:media="http://search.yahoo.com/mrss/"><channel>{articles}</channel></rss>'.encode()
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["results"], [{
             "title": "Edmonton home sales rise",
-            "url": "https://news.google.com/rss/articles/story",
+            "url": "https://news.google.com/rss/articles/rise",
             "publisher": "Local Paper",
-            "published_at": "2026-11-19T14:00:00+00:00",
+            "published_at": recent.isoformat(),
+            "image_url": image,
         }])
         self.assertEqual(read_feed.call_args.args[0], "news.google.com")
+        self.assertEqual(EdmontonHeadline.objects.count(), 1)
+        cache.clear()
         self.assertEqual(self.client.get(self.url).json(), response.json())
-        self.assertEqual(read_feed.call_count, 2)
+        self.assertEqual(EdmontonHeadline.objects.count(), 1)

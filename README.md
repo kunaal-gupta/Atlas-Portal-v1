@@ -243,13 +243,24 @@ FAQ is available at `/faq/` from the footer, alongside Agent Support Desk, rathe
 Homepage Business Insights shares one reporting response with the welcome metrics. It derives average closed-deal value from monthly volume/closed count and uses optional source history and listing categories for its charts. Demo data remains explicitly labelled; no forecasts or conversion rates are inferred.
 
 The homepage and News & Events page have Real Estate, Brokerage, and Training
-tabs. Edmonton headlines use APITube when `APITUBE_API_KEY` is configured in
-`backend/.env`. Django uses the Edmonton Google News RSS feed when APITube
-returns no matching headlines, cannot be reached, or is unconfigured. Allow
-outbound HTTPS to `news.google.com` and, if using APITube, `api.apitube.io`.
-Nonempty results are cached for six hours per worker. If the feed returns 503,
-check the Django log for the upstream status or connection error. Brokerage and
-Training use Atlas news records, with training grouped by title and keywords.
+tabs. Edmonton real estate headlines use Google News RSS, with APITube as
+an optional fallback when `APITUBE_API_KEY` is configured. Atlas stores a
+rolling 30-day archive of the headlines the providers return. Imports deduplicate
+articles, remove expired rows, and retain recent rows during upstream outages.
+When the feed includes an image URL, Atlas stores that URL and uses it for the
+story thumbnail. Stories without a usable image use the category thumbnail.
+
+Run `python manage.py migrate` and `python manage.py sync_edmonton_news` from
+`backend/` to populate the archive. The portal refreshes the feed on demand
+with a six-hour per-worker cache after a nonempty response. Schedule
+`sync_edmonton_news` every six hours if you want the archive refreshed without
+portal traffic. Allow outbound HTTPS to `news.google.com` and optional
+`api.apitube.io`. Brokerage and Training continue to use Atlas news records.
+
+The homepage transaction tiles show active listings, pending transactions, and
+closes this month from the optional `/api/skyslope/numbers/` reporting endpoint.
+Unavailable reporting displays dashes.
+
 
 ## Homepage charts
 
