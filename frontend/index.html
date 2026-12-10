@@ -171,7 +171,7 @@
       .neighbourhood-toolbar, .neighbourhood-title-search { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
       .neighbourhood-toolbar { justify-content: space-between; }
       .neighbourhood-title-search { flex: 1 1 460px; min-width: 0; }
-      .neighbourhood-lookup { position: relative; z-index: 10; flex: 1 1 15rem; min-width: 0; max-width: 26rem; }
+      .neighbourhood-lookup { position: relative; z-index: 10; flex: 1 1 15rem; min-width: 0; }
       .neighbourhood-map-surface { position: relative; isolation: isolate; }
       .neighbourhood-map-canvas { position: relative; z-index: 0; height: 390px; }
       @media (min-width: 640px) { .neighbourhood-map-canvas { height: 530px; } }
@@ -193,7 +193,15 @@
       .neighbourhood-map-filter:hover { background: #28595a; }
       .neighbourhood-map-filter:focus-visible { outline: 2px solid #96e0d0; outline-offset: 2px; }
       .home-dashboard { display: grid; gap: 12px; align-items: stretch; }
-      @media (min-width: 768px) { .home-dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      @media (min-width: 768px) {
+        .home-dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .home-dashboard > .news-section {
+          /* The toolkit sets the row height. Overflowing stories stay scrollable. */
+          contain: size;
+          min-height: 0;
+          overflow: auto;
+        }
+      }
       @media (min-width: 1024px) { .home-dashboard { grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); } }
       .news-section {
         container-type: inline-size;
@@ -279,6 +287,16 @@
       .home-panel { padding: 16px; border: 1px solid #E2E8F0; border-radius: 20px; background: #fff; box-shadow: 0 5px 18px rgb(16 24 39 / 0.035); }
       .home-page .home-panel { padding: 12px; border-radius: 14px; }
       .dark .home-panel { border-color: #30465d; background: #101827; box-shadow: none; }
+      .home-page .neighbourhood-intelligence {
+        border-color: #c2d9d3;
+        background: #eff7f4;
+        box-shadow: 0 8px 24px rgb(25 69 62 / 0.13), inset 0 2px #83b9ad;
+      }
+      .dark .home-page .neighbourhood-intelligence {
+        border-color: #375854;
+        background: #182e31;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.28), inset 0 2px #4c8b80;
+      }
       @media (prefers-reduced-motion: no-preference) {
         .home-enter { animation: home-enter 240ms ease-out both; }
         .home-enter[data-stage="dashboard"] { animation-delay: 100ms; }

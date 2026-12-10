@@ -326,7 +326,7 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
   ] : [];
 
   return (
-    <section className="home-panel mt-4 min-w-0" aria-labelledby="city-neighbourhood-directory">
+    <section className="home-panel neighbourhood-intelligence mt-4 min-w-0" aria-labelledby="city-neighbourhood-directory">
       <div className="neighbourhood-toolbar">
         <div className="neighbourhood-title-search">
           <h2 id="city-neighbourhood-directory" className="home-section-title">{title}</h2>
