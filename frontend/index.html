@@ -259,14 +259,12 @@
       .news-story-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 8px; color: var(--news-muted); font-size: 12px; }
       .news-story-title { display: block; margin-top: 5px; overflow-wrap: anywhere; font-size: 15px; font-weight: 680; line-height: 1.35; }
       .news-story-lead .news-story-title { font-size: clamp(17px, 3cqi, 23px); }
-      .news-story-grid-home li:not(.news-story-lead) .news-story { flex-direction: row; align-items: center; }
-      .news-story-grid-home li:not(.news-story-lead) .news-story-image { flex: none; width: clamp(76px, 25%, 106px); align-self: stretch; min-height: 76px; }
-      .news-story-grid-home li:not(.news-story-lead) .news-story-content { flex: 1; }
       .news-more { display: inline-flex; align-items: center; min-height: 36px; margin-top: 5px; gap: 5px; color: var(--news-accent); font-size: 13px; font-weight: 650; }
       .news-more:hover { text-decoration: underline; }
-      @container (min-width: 610px) {
-        .news-story-grid-home:has(li:nth-child(2)) { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
-        .news-story-grid-home:has(li:nth-child(3)) .news-story-lead { grid-row: span 2; }
+      @container (min-width: 440px) {
+        .news-story-grid-home .news-story { flex-direction: row; align-items: center; }
+        .news-story-grid-home .news-story-image { flex: none; width: clamp(128px, 34%, 196px); align-self: stretch; min-height: 90px; }
+        .news-story-grid-home .news-story-content { flex: 1; }
       }
       .welcome-surface {
         min-height: clamp(140px, calc(8vw + 48px), 156px);
@@ -285,14 +283,9 @@
         .welcome-surface { background-position: center, 63% center; }
       }
       .home-panel { padding: 16px; border: 1px solid #E2E8F0; border-radius: 20px; background: #fff; box-shadow: 0 5px 18px rgb(16 24 39 / 0.035); }
-      .home-page .home-panel { padding: 12px; border-radius: 14px; }
+      .home-page .home-panel { padding: 12px; border-radius: 14px; box-shadow: 0 8px 24px rgb(16 24 39 / 0.12); }
       .dark .home-panel { border-color: #30465d; background: #101827; box-shadow: none; }
-      .home-page .neighbourhood-intelligence {
-        box-shadow: 0 8px 24px rgb(16 24 39 / 0.12);
-      }
-      .dark .home-page .neighbourhood-intelligence {
-        box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
-      }
+      .dark .home-page .home-panel { box-shadow: 0 8px 24px rgb(0 0 0 / 0.28); }
       @media (prefers-reduced-motion: no-preference) {
         .home-enter { animation: home-enter 240ms ease-out both; }
         .home-enter[data-stage="dashboard"] { animation-delay: 100ms; }
