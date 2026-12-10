@@ -36,7 +36,7 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
     .map(item => ({ title: item.title, url: item.url || '/resources/news-and-events/', publisher: 'Atlas', publishedAt: item.published_at }));
 
   return (
-    <section id="news" aria-labelledby="news-heading" className={`home-panel min-w-0 ${expanded ? 'mt-5' : 'md:col-span-2 lg:col-span-1'}`}>
+    <section id="news" aria-labelledby="news-heading" className={`home-panel min-w-0${expanded ? ' mt-5' : ''}`}>
       <h2 id="news-heading" className="home-section-title">News &amp; updates</h2>
       <div role="group" aria-label="News category" className="my-2 flex flex-wrap gap-1">
         {tabs.map(name => (
