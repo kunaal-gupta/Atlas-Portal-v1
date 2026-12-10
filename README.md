@@ -240,8 +240,6 @@ The Support Desk is accessible in the footer.
 
 FAQ is available at `/faq/` from the footer, alongside Agent Support Desk, rather than on the homepage.
 
-Homepage Business Insights shares one reporting response with the welcome metrics. It derives average closed-deal value from monthly volume/closed count and uses optional source history and listing categories for its charts. Demo data remains explicitly labelled; no forecasts or conversion rates are inferred.
-
 The homepage and News & Events page have Real Estate, Brokerage, and Training
 tabs. Edmonton real estate headlines use Google News RSS, with APITube as
 an optional fallback when `APITUBE_API_KEY` is configured. Atlas stores a
@@ -256,10 +254,6 @@ with a six-hour per-worker cache after a nonempty response. Schedule
 `sync_edmonton_news` every six hours if you want the archive refreshed without
 portal traffic. Allow outbound HTTPS to `news.google.com` and optional
 `api.apitube.io`. Brokerage and Training continue to use Atlas news records.
-
-The homepage transaction tiles show active listings, pending transactions, and
-closes this month from the optional `/api/skyslope/numbers/` reporting endpoint.
-Unavailable reporting displays dashes.
 
 
 ## Homepage charts

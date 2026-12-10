@@ -10,7 +10,6 @@ import SupportDeskPage from './pages/workspace/SupportDeskPage';
 import IntelligencePage from './pages/neighbourhood/IntelligencePage';
 import HomeDashboard from './components/HomeDashboard';
 import CityNeighbourhoodDirectory from './components/CityNeighbourhoodDirectory';
-import WelcomeMetrics from './components/WelcomeMetrics';
 import AnnouncementBar from './components/AnnouncementBar';
 import CategoryOverview from './components/shared/CategoryOverview';
 import { cityIntelligencePath } from './lib/cityIntelligenceRoute';
@@ -82,7 +81,6 @@ function HomePage() {
           <a href="/the-numbers/market/" className="home-quick-link"><BarChart3 aria-hidden="true" className="h-4 w-4" />Market</a>
         </div>
       </section>
-      <div className="home-enter mt-3" data-stage="activity"><WelcomeMetrics /></div>
       <HomeDashboard />
       <CityNeighbourhoodDirectory title="Neighbourhood Intelligence" />
     </div>
@@ -102,5 +100,5 @@ export default function App() {
     .map(group => ({ ...group, links: group.links.filter(link => !hiddenNavigation.has(link.path)) }))
     .filter(group => group.links.length > 0);
   const category = visibleNavigation.find(group => categoryPath(group) === window.location.pathname);
-  return <AuthContext.Provider value={user}><div className="portal-background flex min-h-dvh flex-col bg-[#F3F5F9] text-slate-800 dark:bg-slate-950 dark:text-slate-100"><a href="#main-content" className="skip-link">Skip to content</a><Header groups={visibleNavigation} user={user} onLogout={() => setUser(null)} /><Sidebar groups={visibleNavigation} /><main id="main-content" className="flex-1" tabIndex={-1}>{Page ? <Page /> : category ? <CategoryOverview group={category} pages={routes} /> : <HomePage />}</main><footer className="mt-8 border-t border-slate-200/70 bg-white/60 py-6 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950"><div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4 px-5 lg:px-10"><span>© {new Date().getFullYear()} Atlas internal agent intelligence</span><nav aria-label="Footer links" className="flex flex-wrap items-center gap-4"><a href="/faq/" className="inline-flex min-h-10 items-center rounded-lg px-1 font-semibold text-indigo-700 hover:underline dark:text-indigo-300">FAQ</a><a href="/support/" className="inline-flex min-h-10 items-center rounded-lg px-1 font-semibold text-indigo-700 hover:underline dark:text-indigo-300">Agent Support Desk</a>{user.is_superuser && <a href="/admin/" className="font-bold text-indigo-600 hover:text-indigo-800 dark:text-indigo-400">Admin</a>}</nav></div></footer></div></AuthContext.Provider>;
+  return <AuthContext.Provider value={user}><div className="portal-background flex min-h-dvh flex-col bg-[#F3F5F9] text-slate-800 dark:bg-slate-950 dark:text-slate-100"><a href="#main-content" className="skip-link">Skip to content</a><Header groups={visibleNavigation} user={user} onLogout={() => setUser(null)} /><div className="portal-workspace"><Sidebar groups={visibleNavigation} /><div className="portal-content"><main id="main-content" className="flex-1" tabIndex={-1}>{Page ? <Page /> : category ? <CategoryOverview group={category} pages={routes} /> : <HomePage />}</main><footer className="mt-8 border-t border-slate-200/70 bg-white/60 py-6 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950"><div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4 px-5 lg:px-10"><span>© {new Date().getFullYear()} Atlas internal agent intelligence</span><nav aria-label="Footer links" className="flex flex-wrap items-center gap-4"><a href="/faq/" className="inline-flex min-h-10 items-center rounded-lg px-1 font-semibold text-indigo-700 hover:underline dark:text-indigo-300">FAQ</a><a href="/support/" className="inline-flex min-h-10 items-center rounded-lg px-1 font-semibold text-indigo-700 hover:underline dark:text-indigo-300">Agent Support Desk</a>{user.is_superuser && <a href="/admin/" className="font-bold text-indigo-600 hover:text-indigo-800 dark:text-indigo-400">Admin</a>}</nav></div></footer></div></div></div></AuthContext.Provider>;
 }
