@@ -9,7 +9,6 @@ import FaqPage from './pages/resources/FaqPage';
 import SupportDeskPage from './pages/workspace/SupportDeskPage';
 import IntelligencePage from './pages/neighbourhood/IntelligencePage';
 import HomeDashboard from './components/HomeDashboard';
-import HomeCalculator from './components/HomeCalculator';
 import CityNeighbourhoodDirectory from './components/CityNeighbourhoodDirectory';
 import CategoryOverview from './components/shared/CategoryOverview';
 import { cityIntelligencePath } from './lib/cityIntelligenceRoute';
@@ -80,7 +79,7 @@ function HomePage() {
       </section>
       <HomeDashboard />
       <CityNeighbourhoodDirectory title="Neighbourhood Intelligence" />
-      <HomeCalculator />
+      <CalculatorsPage compact />
     </div>
   );
 }

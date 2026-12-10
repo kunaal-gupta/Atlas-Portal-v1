@@ -1,4 +1,4 @@
-import { Columns2, List, LoaderCircle, Map, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Columns2, List, LoaderCircle, Map, MapPin, Search, X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { getNeighbourhoods, neighbourhoodKey, neighbourhoodName, type CityNeighbourhood } from '../api/cityData';
 
@@ -245,7 +245,7 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
   const filterDialog = useRef<HTMLDialogElement>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const filterHeading = useId();
-  const filterTitle = mode === 'map' ? 'Filters and map settings' : 'Filters';
+  const filterTitle = 'Map settings';
   const [historical, setHistorical] = useState(false);
   const [ward, setWard] = useState('');
   const [district, setDistrict] = useState('');
@@ -347,13 +347,26 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
             <Columns2 aria-hidden="true" className="h-4 w-4" />Compare
           </button>
         </div>
-        {mode === 'list' && (
-          <button type="button" aria-haspopup="dialog" onClick={() => filterDialog.current?.showModal()}
-            className={`inline-flex min-h-10 items-center gap-2 border border-slate-200 dark:border-slate-700 ${controls}`}>
-            <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
-            Filters
-          </button>
-        )}
+      </div>
+      <div className="neighbourhood-data-filters" role="group" aria-label="Neighbourhood filters">
+        {([['ward', 'Civic ward', ward, setWard], ['district', 'Planning district', district, setDistrict]] as const).map(([field, label, value, setter]) => (
+          <label key={field}>
+            <span>{label}</span>
+            <select aria-label={label} className={input} value={value} onChange={event => changeFilter(setter, event.target.value)}>
+              <option value="">All</option>
+              {[...new Set(data?.map(record => record[field]).filter(Boolean) ?? [])]
+                .sort((left, right) => left.localeCompare(right, 'en-CA')).map(item => <option key={item}>{item}</option>)}
+            </select>
+          </label>
+        ))}
+        <label className="neighbourhood-history-filter">
+          <input type="checkbox" checked={historical} onChange={event => { setHistorical(event.target.checked); setPage(0); }} />
+          Include historical boundaries
+        </label>
+        <button type="button" className={controls} onClick={() => {
+          setQuery(''); setWard(''); setDistrict(''); setHistorical(false); setPage(0);
+          selectNeighbourhood(''); setComparison([]); setCompare(false); setComparisonMessage('');
+        }}>Reset filters</button>
       </div>
       <dialog ref={filterDialog} aria-labelledby={filterHeading}
         className="fixed bottom-auto left-1/2 right-auto top-1/2 !m-0 -translate-x-1/2 -translate-y-1/2 max-h-[84dvh] w-[calc(100%_-_1.5rem)] max-w-2xl overflow-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/55 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
@@ -361,66 +374,33 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
           <h3 id={filterHeading} className="text-base font-semibold">{filterTitle}</h3>
         </header>
         <div className="grid items-start gap-x-6 px-4 py-1 sm:grid-cols-2">
-          <details open className="py-3"><summary className="cursor-pointer text-sm font-semibold">Data selection</summary>
-            <div className="mt-3 space-y-2 text-xs">
-              {([['ward', 'Civic ward', ward, setWard], ['district', 'Planning district', district, setDistrict]] as const).map(([field, label, value, setter]) => (
-                <label className="block" key={field}>{label}<select className={input} value={value} onChange={event => changeFilter(setter, event.target.value)}>
-                  <option value="">All</option>
-                  {[...new Set(data?.map(record => record[field]).filter(Boolean) ?? [])].sort((left, right) => left.localeCompare(right, 'en-CA')).map(item =>
-                    <option key={item}>{item}</option>)}
-                </select></label>
-              ))}
-              <label className="flex items-center gap-2 py-1"><input type="checkbox" checked={historical}
-                onChange={event => { setHistorical(event.target.checked); setPage(0); }} />Include historical boundaries</label>
+          <details className="py-3"><summary className="cursor-pointer text-sm font-semibold">Boundary style</summary>
+            <div className="mt-2 space-y-2 text-xs">
+              <label className="block">Colour by<select className={input} value={options.colourBy} onChange={event => setOption('colourBy', event.target.value)}>
+                <option value="">Single colour</option><option value="ward">Civic ward</option><option value="district">Planning district</option>
+              </select></label>
+              {!options.colourBy && <label className="flex items-center justify-between gap-2">Fill colour
+                <input type="color" value={options.colour} onChange={event => setOption('colour', event.target.value)} />
+              </label>}
+              <label className="block">Fill opacity <span className="float-right">{options.opacity}%</span>
+                <input className="w-full" type="range" min="0" max="100" value={options.opacity} onChange={event => setOption('opacity', Number(event.target.value))} />
+              </label>
+              <label className="block">Boundary width <span className="float-right">{options.stroke} px</span>
+                <input className="w-full" type="range" min=".5" max="5" step=".5" value={options.stroke} onChange={event => setOption('stroke', Number(event.target.value))} />
+              </label>
             </div>
           </details>
-          {mode === 'map' && <>
-            <details className="py-3"><summary className="cursor-pointer text-sm font-semibold">Activity layers</summary>
-              <div className="mt-2 space-y-2 text-xs">
-                {(Object.keys(neighbourhoodLayers) as NeighbourhoodLayer[]).map(key => <label key={key} className="flex items-center gap-2">
-                  <input type="checkbox" checked={enabled.includes(key)} onChange={event =>
-                    setEnabled(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} />
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: neighbourhoodLayers[key].colour }} aria-hidden="true" />
-                  {neighbourhoodLayers[key].label}
-                </label>)}
-                <label className="block">Permit year<select className={input} value={permitYear} onChange={event => setPermitYear(event.target.value)}>
-                  <option value="">All years</option>
-                  {Array.from({ length: 8 }, (_, index) => currentYear - index).map(year =>
-                    <option key={year}>{year}</option>)}
-                </select></label>
-              </div>
-            </details>
-            <details className="py-3"><summary className="cursor-pointer text-sm font-semibold">Boundary style</summary>
-              <div className="mt-2 space-y-2 text-xs">
-                <label className="block">Colour by<select className={input} value={options.colourBy} onChange={event => setOption('colourBy', event.target.value)}>
-                  <option value="">Single colour</option><option value="ward">Civic ward</option><option value="district">Planning district</option>
-                </select></label>
-                {!options.colourBy && <label className="flex items-center justify-between gap-2">Fill colour
-                  <input type="color" value={options.colour} onChange={event => setOption('colour', event.target.value)} />
-                </label>}
-                <label className="block">Fill opacity <span className="float-right">{options.opacity}%</span>
-                  <input className="w-full" type="range" min="0" max="100" value={options.opacity} onChange={event => setOption('opacity', Number(event.target.value))} />
-                </label>
-                <label className="block">Boundary width <span className="float-right">{options.stroke} px</span>
-                  <input className="w-full" type="range" min=".5" max="5" step=".5" value={options.stroke} onChange={event => setOption('stroke', Number(event.target.value))} />
-                </label>
-              </div>
-            </details>
-            <details className="py-3"><summary className="cursor-pointer text-sm font-semibold">Hover details</summary>
-              <div className="mt-2 space-y-2 text-xs">
-                <label className="flex items-center gap-2"><input type="checkbox" checked={options.hover} onChange={event => setOption('hover', event.target.checked)} />Show on hover</label>
-                {options.hover && <label className="block">Additional information<select className={input} value={options.hoverField} onChange={event => setOption('hoverField', event.target.value)}>
-                  <option value="ward">Civic ward</option><option value="district">Planning district</option><option value="number">Neighbourhood number</option>
-                </select></label>}
-              </div>
-            </details>
-          </>}
+          <details className="py-3"><summary className="cursor-pointer text-sm font-semibold">Hover details</summary>
+            <div className="mt-2 space-y-2 text-xs">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={options.hover} onChange={event => setOption('hover', event.target.checked)} />Show on hover</label>
+              {options.hover && <label className="block">Additional information<select className={input} value={options.hoverField} onChange={event => setOption('hoverField', event.target.value)}>
+                <option value="ward">Civic ward</option><option value="district">Planning district</option><option value="number">Neighbourhood number</option>
+              </select></label>}
+            </div>
+          </details>
         </div>
         <footer className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-2 dark:border-slate-700 dark:bg-slate-900">
-          <button type="button" className="min-h-10 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => {
-            setQuery(''); setWard(''); setDistrict(''); setHistorical(false); setOptions(boundaryDefaults); setPage(0);
-            selectNeighbourhood(''); setEnabled([]); setPermitYear(''); setComparison([]); setCompare(false); setComparisonMessage('');
-          }}>Reset settings</button>
+          <button type="button" className="min-h-10 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => setOptions(boundaryDefaults)}>Reset appearance</button>
           <button type="button" onClick={() => filterDialog.current?.close()}
             className="min-h-10 rounded-md bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700">Done</button>
         </footer>
@@ -433,13 +413,33 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
               <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
                 onClick={() => { setError(false); setAttempt(value => value + 1); }}>Retry</button>
             </div>
-          ) : !data ? <p role="status" className="mb-3 text-sm">Loading City neighbourhoods…</p>
+          ) : !data ? (mode === 'list' && <p role="status" className="neighbourhood-list-loading">Loading neighbourhoods…</p>)
             : <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">{filtered.length.toLocaleString('en-CA')} matching records</p>}
-          {mode === 'map' ? (
+          {mode === 'map' ? (<>
             <Suspense fallback={<p role="status">Loading map…</p>}>
-              <BoundaryMap records={mapRecords} selected={selected} onOpenFilters={() => filterDialog.current?.showModal()} compared={compare ? comparison : undefined} onSelect={selectNeighbourhood} onActivitySelect={selectActivity} permitNeighbourhood={activeRecord?.name || ''} options={options} enabled={enabled} permitYear={permitYear} />
+              <BoundaryMap records={mapRecords} loadingRecords={!data && !error} selected={selected} onOpenFilters={() => filterDialog.current?.showModal()} compared={compare ? comparison : undefined} onSelect={selectNeighbourhood} onActivitySelect={selectActivity} permitNeighbourhood={activeRecord?.name || ''} options={options} enabled={enabled} permitYear={permitYear} />
             </Suspense>
-          ) : data && (filtered.length ? <>
+            <div className="neighbourhood-layer-legend">
+              <h3>Activity layers</h3>
+              <div role="group" aria-label="Activity layers">
+                {(Object.keys(neighbourhoodLayers) as NeighbourhoodLayer[]).map(key => (
+                  <button key={key} type="button" aria-pressed={enabled.includes(key)} onClick={() =>
+                    setEnabled(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])}>
+                    <span style={{ backgroundColor: neighbourhoodLayers[key].colour }} aria-hidden="true" />
+                    {neighbourhoodLayers[key].label}
+                  </button>
+                ))}
+              </div>
+              {(enabled.includes('building') || enabled.includes('development')) && (
+                <label>Permit year
+                  <select aria-label="Permit year" className={input} value={permitYear} onChange={event => setPermitYear(event.target.value)}>
+                    <option value="">All years</option>
+                    {Array.from({ length: 8 }, (_, index) => currentYear - index).map(year => <option key={year}>{year}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+          </>) : data && (filtered.length ? <>
             <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
               <table className="w-full min-w-[520px] text-left text-sm">
                 <thead className="bg-slate-50 dark:bg-slate-800"><tr>{['Neighbourhood', 'Number', 'Civic ward', 'Planning district'].map(label => (
