@@ -1,6 +1,7 @@
 import { LoaderCircle, SlidersHorizontal } from 'lucide-react';
 import L from 'leaflet';
-import { useEffect, useRef, useState } from 'react';
+import polygonClipping, { type MultiPolygon } from 'polygon-clipping';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { neighbourhoodKey, neighbourhoodName, type CityNeighbourhood } from '../api/cityData';
 import { getMunicipalLayer, type LayerData } from '../api/propertyIntelligence';
 import 'leaflet/dist/leaflet.css';
@@ -41,8 +42,31 @@ function boundaryStyle(record: CityNeighbourhood, options: BoundaryStyle, select
   };
 }
 
-export default function NeighbourhoodBoundaryMap({ records, loadingRecords, selected, compared, onSelect, onActivitySelect, onOpenFilters, options, enabled, permitYear, permitNeighbourhood }: {
+const civicWardColour = '#0f766e';
+const planningDistrictColour = '#953d78';
+
+function groupedOutlines(records: CityNeighbourhood[], field: 'ward' | 'district') {
+  const groups = new Map<string, MultiPolygon>();
+  for (const record of records) {
+    const name = record[field];
+    if (!name || !record.boundary) continue;
+    const polygons = record.boundary.type === 'Polygon' ? [record.boundary.coordinates] : record.boundary.coordinates;
+    const geometry: MultiPolygon = polygons.map(polygon => polygon.map(ring => ring.map(([lng, lat]) => [lng, lat])));
+    const group = groups.get(name) ?? [];
+    group.push(...geometry);
+    groups.set(name, group);
+  }
+  return [...groups].map(([name, polygons]) => ({
+    name,
+    geometry: { type: 'MultiPolygon' as const, coordinates: polygonClipping.union([polygons[0]], ...polygons.slice(1)) },
+  }));
+}
+
+export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, ward, district, loadingRecords, selected, compared, onSelect, onActivitySelect, onOpenFilters, options, enabled, permitYear, permitNeighbourhood, children }: {
   records: CityNeighbourhood[];
+  boundaryRecords: CityNeighbourhood[];
+  ward: string;
+  district: string;
   loadingRecords: boolean;
   selected: string;
   compared?: string[];
@@ -53,9 +77,11 @@ export default function NeighbourhoodBoundaryMap({ records, loadingRecords, sele
   enabled: NeighbourhoodLayer[];
   permitNeighbourhood: string;
   permitYear: string;
+  children: ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const fittedWard = useRef('');
   const boundaries = useRef<L.GeoJSON | null>(null);
   const paths = useRef(new Map<string, { path: L.Path; record: CityNeighbourhood }>());
   const [bounds, setBounds] = useState('');
@@ -67,6 +93,7 @@ export default function NeighbourhoodBoundaryMap({ records, loadingRecords, sele
     if (!container.current) return;
     const element = container.current;
     const map = L.map(element, { scrollWheelZoom: true, minZoom: 9, maxZoom: 18, maxBounds: city.pad(.25) }).setView([53.53, -113.5], 10);
+    map.createPane('geographic-outlines').style.zIndex = '420';
     map.createPane('neighbourhood-activity').style.zIndex = '430';
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -88,6 +115,33 @@ export default function NeighbourhoodBoundaryMap({ records, loadingRecords, sele
       map.remove();
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const wardRecords = ward ? boundaryRecords.filter(record => record.ward === ward) : boundaryRecords;
+    const districtRecords = !ward && district ? boundaryRecords.filter(record => record.district === district) : wardRecords;
+    const overlays = L.layerGroup().addTo(map);
+    const outline = { pane: 'geographic-outlines', interactive: false, fill: false } as const;
+
+    const wardBounds = L.latLngBounds([]);
+    for (const { geometry } of groupedOutlines(wardRecords, 'ward')) {
+      const shape = L.geoJSON(geometry, { ...outline, style: { color: civicWardColour, weight: 4 } }).addTo(overlays);
+      if (ward) wardBounds.extend(shape.getBounds());
+    }
+    for (const { name, geometry } of groupedOutlines(districtRecords, 'district')) {
+      const shape = L.geoJSON(geometry, { ...outline, style: { color: planningDistrictColour, weight: 3, dashArray: '1 7' } }).addTo(overlays);
+      if (ward && shape.getBounds().isValid()) {
+        const label = document.createElement('span');
+        label.textContent = name;
+        L.tooltip({ permanent: true, direction: 'center', className: 'neighbourhood-district-label' })
+          .setLatLng(shape.getBounds().getCenter()).setContent(label).addTo(overlays);
+      }
+    }
+    if (ward !== fittedWard.current && wardBounds.isValid()) map.fitBounds(wardBounds, { padding: [30, 30], maxZoom: 14 });
+    fittedWard.current = ward;
+    return () => { overlays.remove(); };
+  }, [boundaryRecords, ward, district]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -214,6 +268,11 @@ export default function NeighbourhoodBoundaryMap({ records, loadingRecords, sele
         aria-label="Map settings" title="Map settings" onClick={onOpenFilters}>
         <SlidersHorizontal size={20} aria-hidden="true" />
       </button>
+      {children}
+    </div>
+    <div role="group" aria-label="Boundary legend" className="neighbourhood-boundary-legend">
+      <span><i aria-hidden="true" style={{ borderColor: civicWardColour }} />Civic ward</span>
+      <span><i aria-hidden="true" style={{ borderColor: planningDistrictColour, borderTopStyle: 'dotted' }} />Planning district</span>
     </div>
     <div role="status" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
       {loading && <span>Updating activity in view…</span>}

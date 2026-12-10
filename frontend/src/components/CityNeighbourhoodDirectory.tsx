@@ -293,15 +293,19 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
     return () => { active = false; };
   }, [attempt]);
 
+  const currentRecords = useMemo(() => {
+    const date = today.format(new Date());
+    return (data ?? []).filter(record =>
+      (!record.start_date || record.start_date.slice(0, 10) <= date)
+      && (!record.end_date || record.end_date.slice(0, 10) >= date));
+  }, [data]);
+  const eligibleRecords = historical ? (data ?? currentRecords) : currentRecords;
   const filtered = useMemo(() => {
     const term = query.trim().toLocaleLowerCase('en-CA');
-    const date = today.format(new Date());
-    return (data ?? []).filter(record => (
+    return eligibleRecords.filter(record =>
       (!ward || record.ward === ward) && (!district || record.district === district)
-      && (historical || ((!record.start_date || record.start_date.slice(0, 10) <= date) && (!record.end_date || record.end_date.slice(0, 10) >= date)))
-      && [record.name, record.display_name, record.number, record.ward, record.district].some(value => value.toLocaleLowerCase('en-CA').includes(term))
-    ));
-  }, [data, query, historical, ward, district]);
+      && [record.name, record.display_name, record.number, record.ward, record.district].some(value => value.toLocaleLowerCase('en-CA').includes(term)));
+  }, [eligibleRecords, query, ward, district]);
   const previewRecords = useMemo(() => [...filtered].sort((left, right) =>
     neighbourhoodName(left).localeCompare(neighbourhoodName(right), 'en-CA')), [filtered]);
   const selectFromPreview = (key: string) => {
@@ -349,18 +353,27 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
         </div>
       </div>
       <div className="neighbourhood-data-filters" role="group" aria-label="Neighbourhood filters">
-        {([['ward', 'Civic ward', ward, setWard], ['district', 'Planning district', district, setDistrict]] as const).map(([field, label, value, setter]) => (
+        {([['ward', 'Civic ward', ward, setWard, 'district', district], ['district', 'Planning district', district, setDistrict, 'ward', ward]] as const).map(([field, label, value, setter, otherField, otherValue]) => (
           <label key={field}>
             <span>{label}</span>
             <select aria-label={label} className={input} value={value} onChange={event => changeFilter(setter, event.target.value)}>
               <option value="">All</option>
-              {[...new Set(data?.map(record => record[field]).filter(Boolean) ?? [])]
+              {[...new Set(eligibleRecords
+                .filter(record => !otherValue || record[otherField] === otherValue)
+                .map(record => record[field]).filter(Boolean))]
                 .sort((left, right) => left.localeCompare(right, 'en-CA')).map(item => <option key={item}>{item}</option>)}
             </select>
           </label>
         ))}
         <label className="neighbourhood-history-filter">
-          <input type="checkbox" checked={historical} onChange={event => { setHistorical(event.target.checked); setPage(0); }} />
+          <input type="checkbox" checked={historical} onChange={event => { const includeHistorical = event.target.checked;
+            setHistorical(includeHistorical);
+            if (!includeHistorical) {
+              const keepWard = !ward || currentRecords.some(record => record.ward === ward);
+              if (!keepWard) setWard('');
+              if (district && !currentRecords.some(record => record.district === district && (!keepWard || !ward || record.ward === ward))) setDistrict('');
+            }
+            setPage(0); }} />
           Include historical boundaries
         </label>
         <button type="button" className={controls} onClick={() => {
@@ -368,6 +381,22 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
           selectNeighbourhood(''); setComparison([]); setCompare(false); setComparisonMessage('');
         }}>Reset filters</button>
       </div>
+      {(ward || district || historical || query.trim()) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" aria-label="Applied filters" role="group">
+          <span className="font-semibold">Applied filters</span>
+          {([
+            ['Civic ward', ward, setWard],
+            ['Planning district', district, setDistrict],
+            ['Search', query.trim(), setQuery],
+          ] as const).filter(([, value]) => value).map(([label, value, setter]) => (
+            <button key={label} type="button" aria-label={`Remove ${label} filter: ${value}`}
+              onClick={() => changeFilter(setter, '')} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-1 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+              {label}: {value}<X size={13} aria-hidden="true" />
+            </button>
+          ))}
+          {historical && <span>Historical boundaries included</span>}
+        </div>
+      )}
       <dialog ref={filterDialog} aria-labelledby={filterHeading}
         className="fixed bottom-auto left-1/2 right-auto top-1/2 !m-0 -translate-x-1/2 -translate-y-1/2 max-h-[84dvh] w-[calc(100%_-_1.5rem)] max-w-2xl overflow-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/55 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
         <header className="sticky top-0 z-10 border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
@@ -417,28 +446,37 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
             : <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">{filtered.length.toLocaleString('en-CA')} matching records</p>}
           {mode === 'map' ? (<>
             <Suspense fallback={<p role="status">Loading map…</p>}>
-              <BoundaryMap records={mapRecords} loadingRecords={!data && !error} selected={selected} onOpenFilters={() => filterDialog.current?.showModal()} compared={compare ? comparison : undefined} onSelect={selectNeighbourhood} onActivitySelect={selectActivity} permitNeighbourhood={activeRecord?.name || ''} options={options} enabled={enabled} permitYear={permitYear} />
+              <BoundaryMap records={mapRecords} boundaryRecords={eligibleRecords} ward={ward} district={district} loadingRecords={!data && !error} selected={selected} onOpenFilters={() => filterDialog.current?.showModal()} compared={compare ? comparison : undefined} onSelect={selectNeighbourhood} onActivitySelect={selectActivity} permitNeighbourhood={activeRecord?.name || ''} options={options} enabled={enabled} permitYear={permitYear}>
+                <details className="neighbourhood-layer-legend" open>
+                  <summary>Activity layers</summary>
+                  <div role="group" aria-label="Activity layers">
+                    {(Object.keys(neighbourhoodLayers) as NeighbourhoodLayer[]).map(key => (
+                      <button key={key} type="button" aria-pressed={enabled.includes(key)} onClick={() =>
+                        setEnabled(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])}>
+                        <span style={{ backgroundColor: neighbourhoodLayers[key].colour }} aria-hidden="true" />
+                        {neighbourhoodLayers[key].label}
+                      </button>
+                    ))}
+                  </div>
+                  {(enabled.includes('building') || enabled.includes('development')) && (
+                    <label>Permit year
+                      <select aria-label="Permit year" className={input} value={permitYear} onChange={event => setPermitYear(event.target.value)}>
+                        <option value="">All years</option>
+                        {Array.from({ length: 8 }, (_, index) => currentYear - index).map(year => <option key={year}>{year}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <details className="neighbourhood-layer-info">
+                    <summary>About these layers</summary>
+                    <dl>
+                      {Object.values(neighbourhoodLayers).map(({ label, description }) => (
+                        <div key={label}><dt>{label}</dt><dd>{description}</dd></div>
+                      ))}
+                    </dl>
+                  </details>
+                </details>
+              </BoundaryMap>
             </Suspense>
-            <div className="neighbourhood-layer-legend">
-              <h3>Activity layers</h3>
-              <div role="group" aria-label="Activity layers">
-                {(Object.keys(neighbourhoodLayers) as NeighbourhoodLayer[]).map(key => (
-                  <button key={key} type="button" aria-pressed={enabled.includes(key)} onClick={() =>
-                    setEnabled(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])}>
-                    <span style={{ backgroundColor: neighbourhoodLayers[key].colour }} aria-hidden="true" />
-                    {neighbourhoodLayers[key].label}
-                  </button>
-                ))}
-              </div>
-              {(enabled.includes('building') || enabled.includes('development')) && (
-                <label>Permit year
-                  <select aria-label="Permit year" className={input} value={permitYear} onChange={event => setPermitYear(event.target.value)}>
-                    <option value="">All years</option>
-                    {Array.from({ length: 8 }, (_, index) => currentYear - index).map(year => <option key={year}>{year}</option>)}
-                  </select>
-                </label>
-              )}
-            </div>
           </>) : data && (filtered.length ? <>
             <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
               <table className="w-full min-w-[520px] text-left text-sm">
