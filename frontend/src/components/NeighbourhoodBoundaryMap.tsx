@@ -1,3 +1,4 @@
+import { SlidersHorizontal } from 'lucide-react';
 import L from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { neighbourhoodKey, neighbourhoodName, type CityNeighbourhood } from '../api/cityData';
@@ -40,11 +41,12 @@ function boundaryStyle(record: CityNeighbourhood, options: BoundaryStyle, select
   };
 }
 
-export default function NeighbourhoodBoundaryMap({ records, selected, compared, onSelect, onActivitySelect, options, enabled, permitYear, permitNeighbourhood }: {
+export default function NeighbourhoodBoundaryMap({ records, selected, compared, onSelect, onActivitySelect, onOpenFilters, options, enabled, permitYear, permitNeighbourhood }: {
   records: CityNeighbourhood[];
   selected: string;
   compared?: string[];
   onSelect: (key: string) => void;
+  onOpenFilters: () => void;
   onActivitySelect: (selection: NeighbourhoodActivitySelection) => void;
   options: BoundaryStyle;
   enabled: NeighbourhoodLayer[];
@@ -197,13 +199,17 @@ export default function NeighbourhoodBoundaryMap({ records, selected, compared, 
   }, [enabled, layers, onActivitySelect]);
 
   return <div className="min-w-0">
-    <div className="relative">
-      <div ref={container} role="region" aria-label="Edmonton neighbourhood boundary map" className="relative z-0 h-[390px] rounded-lg border border-slate-200 sm:h-[530px] dark:border-slate-700" />
+    <div className="neighbourhood-map-surface">
+      <div ref={container} role="region" aria-label="Edmonton neighbourhood boundary map" className="neighbourhood-map-canvas rounded-lg border border-slate-200 dark:border-slate-700" />
       <button type="button" className="absolute right-3 top-3 min-h-10 rounded-md border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm"
         onClick={() => {
           const area = boundaries.current?.getBounds();
           if (area?.isValid()) mapRef.current?.fitBounds(area, { padding: [16, 16], maxZoom: 14 });
         }}>Fit boundaries</button>
+      <button type="button" className="neighbourhood-map-filter" aria-haspopup="dialog"
+        aria-label="Filters and map settings" title="Filters and map settings" onClick={onOpenFilters}>
+        <SlidersHorizontal size={20} aria-hidden="true" />
+      </button>
     </div>
     <div role="status" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
       {loading && <span>Updating activity in view…</span>}

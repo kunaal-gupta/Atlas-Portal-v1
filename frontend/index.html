@@ -168,6 +168,30 @@
       .home-announcement-controls button:hover { background: rgb(255 255 255 / 0.15); }
       .home-announcement-controls span { font-size: 12px; font-variant-numeric: tabular-nums; }
       .home-announcement :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+      .neighbourhood-toolbar, .neighbourhood-title-search { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+      .neighbourhood-toolbar { justify-content: space-between; }
+      .neighbourhood-title-search { flex: 1 1 460px; min-width: 0; }
+      .neighbourhood-lookup { position: relative; z-index: 10; flex: 1 1 15rem; min-width: 0; max-width: 26rem; }
+      .neighbourhood-map-surface { position: relative; isolation: isolate; }
+      .neighbourhood-map-canvas { position: relative; z-index: 0; height: 390px; }
+      @media (min-width: 640px) { .neighbourhood-map-canvas { height: 530px; } }
+      .neighbourhood-map-filter {
+        position: absolute;
+        right: 12px;
+        bottom: 26px;
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border: 1px solid rgb(255 255 255 / 0.65);
+        border-radius: 50%;
+        background: #193c40;
+        color: #fff;
+        box-shadow: 0 4px 12px rgb(15 23 42 / 0.3);
+        cursor: pointer;
+      }
+      .neighbourhood-map-filter:hover { background: #28595a; }
+      .neighbourhood-map-filter:focus-visible { outline: 2px solid #96e0d0; outline-offset: 2px; }
       .home-dashboard { display: grid; gap: 12px; align-items: stretch; }
       @media (min-width: 768px) { .home-dashboard { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       @media (min-width: 1024px) { .home-dashboard { grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); } }
