@@ -284,6 +284,10 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
     setComparison(current => current.includes(selected) || current.length >= comparisonLimit ? current : [...current, selected]);
   }, [compare, selected, comparison]);
   const [page, setPage] = useState(0);
+  const changeGeographicFilter = (setter: (value: string) => void, value: string) => {
+    changeFilter(setter, value);
+    selectNeighbourhood('');
+  };
 
   useEffect(() => {
     let active = true;
@@ -356,7 +360,7 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
         {([['ward', 'Civic ward', ward, setWard, 'district', district], ['district', 'Planning district', district, setDistrict, 'ward', ward]] as const).map(([field, label, value, setter, otherField, otherValue]) => (
           <label key={field}>
             <span>{label}</span>
-            <select aria-label={label} className={input} value={value} onChange={event => changeFilter(setter, event.target.value)}>
+            <select aria-label={label} className={input} value={value} onChange={event => changeGeographicFilter(setter, event.target.value)}>
               <option value="">All</option>
               {[...new Set(eligibleRecords
                 .filter(record => !otherValue || record[otherField] === otherValue)
@@ -390,7 +394,7 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
             ['Search', query.trim(), setQuery],
           ] as const).filter(([, value]) => value).map(([label, value, setter]) => (
             <button key={label} type="button" aria-label={`Remove ${label} filter: ${value}`}
-              onClick={() => changeFilter(setter, '')} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-1 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
+              onClick={() => (label === 'Search' ? changeFilter : changeGeographicFilter)(setter, '')} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-1 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
               {label}: {value}<X size={13} aria-hidden="true" />
             </button>
           ))}
@@ -536,7 +540,7 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
           {activeRecord ? <section aria-label="Selected neighbourhood">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <h4 ref={previewHeading} tabIndex={-1} className="break-words font-semibold">{neighbourhoodName(activeRecord)}</h4>
-              <button type="button" className={controls} onClick={() => selectFromPreview('')}>All neighbourhoods</button>
+              <button type="button" className={controls} onClick={() => selectFromPreview('')}>Back to neighbourhoods</button>
               {mode === 'list' && activeRecord.boundary && <button type="button" className={controls} onClick={() => setMode('map')}>Show boundary</button>}
             </div>
             <dl className="mt-2 divide-y divide-slate-100 text-sm dark:divide-slate-700">
@@ -548,7 +552,9 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
             {activeRecord.description && <p className="mt-2 text-sm leading-relaxed">{activeRecord.description}</p>}
             <LocalActivity key={selected} name={activeRecord.name || neighbourhoodName(activeRecord)} openRecord={openRecord} />
           </section> : !activity && data && <section aria-label="Neighbourhood list">
-            <h4 ref={previewHeading} tabIndex={-1} className="mb-1 text-sm font-semibold">Neighbourhoods</h4>
+            <h4 ref={previewHeading} tabIndex={-1} className="mb-1 text-sm font-semibold">
+              {ward ? `Neighbourhoods in ${ward}` : district ? `Neighbourhoods in ${district}` : 'Neighbourhoods'}
+            </h4>
             {previewRecords.length > 0 ? (
               <ul className="max-h-[22rem] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-700 xl:max-h-none xl:overflow-visible">
                 {previewRecords.map(record => {
@@ -556,6 +562,7 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
                   return <li key={key}>
                     <button type="button" className={`w-full text-left ${controls}`} onClick={() => selectFromPreview(key)}>
                       {neighbourhoodName(record)}
+                      {ward && record.district && <span className="block text-xs text-slate-500 dark:text-slate-400">{record.district}</span>}
                     </button>
                   </li>;
                 })}
