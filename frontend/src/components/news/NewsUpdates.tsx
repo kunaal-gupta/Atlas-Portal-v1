@@ -5,6 +5,11 @@ import DevelopmentWatch from '../DevelopmentWatch';
 import type { NewsItem } from '../../types';
 
 const tabs = ['Real Estate', 'Brokerage', 'Training', 'Development Watch'] as const;
+const categoryImages = {
+  'Real Estate': '/images/news/real-estate.webp',
+  Brokerage: '/images/news/brokerage.webp',
+  Training: '/images/news/training.webp',
+};
 const trainingPattern = /\b(training|workshops?|learning|clinics?|webinars?)\b/i;
 const edmontonSearch = 'https://news.google.com/search?q=Edmonton+real+estate&hl=en-CA&gl=CA&ceid=CA:en';
 const dateFormat = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', timeZone: 'America/Edmonton' });
@@ -57,12 +62,16 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
             return (
               <li key={`${url}-${index}`}>
                 <a href={url} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}
-                  className="block rounded-md px-1 py-2 text-sm leading-snug hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <span className="flex justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <span className="min-w-0 truncate">{publisher}</span>
-                    {date && Number.isFinite(date.getTime()) && <time className="shrink-0" dateTime={date.toISOString()}>{dateFormat.format(date)}</time>}
+                  className="flex items-center gap-3 rounded-md px-1 py-2 text-sm leading-snug hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <img src={categoryImages[tab]} alt="" loading="lazy" decoding="async" width={88} height={60}
+                    className="h-[60px] w-[88px] shrink-0 rounded-md object-cover" />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="min-w-0 truncate">{publisher}</span>
+                      {date && Number.isFinite(date.getTime()) && <time className="shrink-0" dateTime={date.toISOString()}>{dateFormat.format(date)}</time>}
+                    </span>
+                    <span className="mt-1 line-clamp-2 font-semibold">{title}</span>
                   </span>
-                  <span className="mt-1 line-clamp-2 font-semibold">{title}</span>
                 </a>
               </li>
             );

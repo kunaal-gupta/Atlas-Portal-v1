@@ -94,8 +94,37 @@
       .home-panel { padding: 16px; border: 1px solid #E2E8F0; border-radius: 20px; background: #fff; box-shadow: 0 5px 18px rgb(16 24 39 / 0.035); }
       .home-page .home-panel { padding: 12px; border-radius: 14px; }
       .dark .home-panel { border-color: #30465d; background: #101827; box-shadow: none; }
-      .home-panel.activity-panel { background: #eef2ff; border-color: #c7d2fe; box-shadow: 0 4px 12px rgb(67 56 202 / 0.12); }
-      .dark .home-panel.activity-panel { background: #1e274b; border-color: #3c497e; box-shadow: 0 4px 12px rgb(0 0 0 / 0.3); }
+      .activity-metrics { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
+      @media (min-width: 640px) { .activity-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+      .activity-metric {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 4px;
+        text-align: center;
+        padding: 10px 8px;
+        border: 1px solid color-mix(in srgb, var(--metric-accent) 36%, transparent);
+        border-radius: 12px;
+        background: color-mix(in srgb, var(--metric-accent) 20%, white);
+        box-shadow: 0 3px 8px rgb(31 24 20 / 0.1);
+        transition: box-shadow 160ms ease, transform 160ms ease;
+      }
+      .activity-metric dd { margin: 0; }
+      .activity-metric[data-tone="sage"] { --metric-accent: #83a886; }
+      .activity-metric[data-tone="sand"] { --metric-accent: #d4ab65; }
+      .activity-metric[data-tone="plum"] { --metric-accent: #b080a2; }
+      .activity-metric[data-tone="clay"] { --metric-accent: #cf8a74; }
+      .dark .activity-metric {
+        background: color-mix(in srgb, var(--metric-accent) 22%, #101827);
+        box-shadow: 0 3px 8px rgb(0 0 0 / 0.28);
+      }
+      @media (hover: hover) {
+        .activity-metric:hover { box-shadow: 0 7px 16px rgb(31 24 20 / 0.17); }
+        .dark .activity-metric:hover { box-shadow: 0 7px 16px rgb(0 0 0 / 0.42); }
+      }
+      @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+        .activity-metric:hover { transform: translateY(-2px); }
+      }
       .assessment-map-cluster { display: grid; place-items: center; border: 2px solid #fff; border-radius: 50%; background: #176879; color: #fff; font-size: 12px; font-weight: 700; box-shadow: 0 1px 5px #0004; }
       .assessment-map-point { border: 2px solid #fff; border-radius: 50%; background: #176879; box-shadow: 0 1px 4px #0005; }
       .insight-chart-card { --chart-navy: #101827; padding: 20px; border: 1px solid #E2E8F0; border-radius: 24px; background: #fff; box-shadow: 0 12px 36px rgb(16 24 39 / 0.08); }
