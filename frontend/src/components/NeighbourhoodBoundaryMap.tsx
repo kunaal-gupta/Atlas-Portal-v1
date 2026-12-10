@@ -34,13 +34,13 @@ function tooltip(title: string, details: (string | null | undefined)[]) {
 
 const neighbourhoodColour = '#475569';
 
-function boundaryStyle(record: CityNeighbourhood, options: BoundaryStyle, selected: boolean): L.PathOptions {
+function boundaryStyle(record: CityNeighbourhood, options: BoundaryStyle, selected: boolean, hasDistrictFill: boolean): L.PathOptions {
   const category = options.colourBy === 'ward' ? record.ward : options.colourBy === 'district' ? record.district : '';
   const tone = [...category].reduce((hash, character) => (hash * 31 + character.charCodeAt(0)) | 0, 0);
   return {
     color: selected ? '#123752' : neighbourhoodColour, dashArray: undefined, weight: selected ? Math.max(options.stroke, 3) : options.stroke,
     fillColor: category ? `hsl(${Math.abs(tone) % 360}, 58%, 46%)` : options.colour,
-    fillOpacity: selected ? Math.max(options.opacity / 100, .62) : options.opacity / 100,
+    fillOpacity: hasDistrictFill ? 0 : selected ? Math.max(options.opacity / 100, .62) : options.opacity / 100,
   };
 }
 
@@ -143,7 +143,7 @@ export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, war
 
     const wardBounds = L.latLngBounds([]);
     for (const { name, geometry, colour } of districts) {
-      const shape = L.geoJSON(geometry, { ...outline, style: { color: colour, weight: 3, dashArray: '1 7', fill: Boolean(ward), fillColor: colour, fillOpacity: 0.2 } }).addTo(overlays);
+      const shape = L.geoJSON(geometry, { ...outline, style: { stroke: false, fill: true, fillColor: colour, fillOpacity: 0.42 } }).addTo(overlays);
       if (ward && shape.getBounds().isValid()) {
         const label = document.createElement('span');
         label.textContent = name;
@@ -198,7 +198,8 @@ export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, war
     for (const [key, { path, record }] of paths.current) {
       const active = key === selected;
       const inComparison = compared?.includes(key);
-      const normalStyle = boundaryStyle(record, options, active || !!inComparison);
+      const hasDistrictFill = districts.some(({ name }) => record.district === name) && (!ward || record.ward === ward);
+      const normalStyle = boundaryStyle(record, options, active || !!inComparison, hasDistrictFill);
       if (inComparison && !active) Object.assign(normalStyle, { color: '#b06820', dashArray: '6 4' });
       path.setStyle(normalStyle);
       path.getElement()?.setAttribute('aria-pressed', String(active));
@@ -208,11 +209,11 @@ export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, war
       if (options.hover) {
         const info = options.hoverField === 'district' ? record.district : options.hoverField === 'number' ? record.number : record.ward;
         path.bindTooltip(tooltip(neighbourhoodName(record), [info]), { sticky: true });
-        path.on('mouseover', () => path.setStyle(boundaryStyle(record, options, true)));
+        path.on('mouseover', () => path.setStyle(boundaryStyle(record, options, true, hasDistrictFill)));
         path.on('mouseout', () => path.setStyle(normalStyle));
       }
     }
-  }, [selected, compared, records, options]);
+  }, [selected, compared, records, options, districts, ward]);
 
   useEffect(() => {
     const area = L.latLngBounds([]);
@@ -292,7 +293,7 @@ export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, war
       <span><i aria-hidden="true" style={{ borderColor: neighbourhoodColour }} />Neighbourhood boundary</span>
       {ward && <span><i aria-hidden="true" style={{ borderColor: civicWardColour }} />Civic ward</span>}
       {districts.map(({ name, colour }) => (
-        <span key={name}><i aria-hidden="true" style={{ borderColor: colour, borderTopStyle: 'dotted' }} />{name}</span>
+        <span key={name}><i aria-hidden="true" className="neighbourhood-district-swatch" style={{ backgroundColor: colour }} />{name}</span>
       ))}
     </div>
     <div role="status" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
