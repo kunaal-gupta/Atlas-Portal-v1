@@ -57,7 +57,7 @@ export default function Sidebar({ groups }: { groups: NavigationGroup[] }) {
         const overview = categoryPath(group);
         const submenuId = `portal-category-${index}`;
         return <div key={group.name} className="portal-rail-group">
-          <div className="portal-rail-row" data-active={activeGroup === group}
+          <div className="portal-rail-row" data-active={activeGroup === group} data-expanded={expanded}
             onPointerEnter={event => {
               if (event.pointerType === 'mouse' && !document.activeElement?.closest('.portal-rail-links')) {
                 setOpenGroup(group.name);
@@ -65,13 +65,13 @@ export default function Sidebar({ groups }: { groups: NavigationGroup[] }) {
             }}>
             <a href={overview} aria-current={path === overview ? 'page' : undefined}
               onFocus={() => setOpenGroup(group.name)}>
-              <Icon aria-hidden="true" className="portal-rail-icon" />
+              <span className="portal-rail-icon-tile"><Icon aria-hidden="true" className="portal-rail-icon" /></span>
               <span className="portal-rail-label">{group.name}</span>
             </a>
             <button type="button" className="portal-rail-toggle" aria-label={`Toggle ${group.name} pages`}
               aria-expanded={expanded} aria-controls={expanded ? submenuId : undefined}
               onClick={() => setOpenGroup(expanded ? null : group.name)}>
-              <ChevronDown aria-hidden="true" size={15} className={expanded ? 'rotate-180' : undefined} />
+              <ChevronDown aria-hidden="true" size={15} />
             </button>
           </div>
           {expanded && <div className="portal-rail-links" id={submenuId}>
