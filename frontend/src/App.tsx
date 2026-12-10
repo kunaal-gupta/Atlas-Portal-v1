@@ -10,7 +10,6 @@ import SupportDeskPage from './pages/workspace/SupportDeskPage';
 import IntelligencePage from './pages/neighbourhood/IntelligencePage';
 import HomeDashboard from './components/HomeDashboard';
 import CityNeighbourhoodDirectory from './components/CityNeighbourhoodDirectory';
-import AnnouncementBar from './components/AnnouncementBar';
 import CategoryOverview from './components/shared/CategoryOverview';
 import { cityIntelligencePath } from './lib/cityIntelligenceRoute';
 import CityIntelligencePage from './pages/numbers/CityIntelligencePage';
@@ -69,7 +68,6 @@ function HomePage() {
     : displayName.split(/\s+/)[0];
   return (
     <div className="home-page mx-auto max-w-[1500px] px-4 pb-5 pt-3 sm:px-6 lg:px-8">
-      <AnnouncementBar />
       <section aria-label="Welcome" className="welcome-surface home-enter flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
         <h1 className="min-w-0 break-words">
           Welcome back{firstName ? `, ${firstName}` : ' to Atlas'}.
@@ -81,6 +79,7 @@ function HomePage() {
       </section>
       <HomeDashboard />
       <CityNeighbourhoodDirectory title="Neighbourhood Intelligence" />
+      <CalculatorsPage onHome />
     </div>
   );
 }

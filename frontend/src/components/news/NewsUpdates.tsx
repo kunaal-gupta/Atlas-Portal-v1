@@ -1,5 +1,5 @@
-import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getEdmontonNews, getNews, type EdmontonHeadline } from '../../api/news';
 import type { NewsItem } from '../../types';
 
@@ -27,14 +27,18 @@ function StoryThumbnail({ src, fallback }: { src?: string; fallback: string }) {
 export default function NewsUpdates({ expanded = false }: { expanded?: boolean }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>('Real Estate');
   const [position, setPosition] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [touching, setTouching] = useState(false);
   const track = useRef<HTMLUListElement>(null);
-  const [market, setMarket] = useState<Feed<EdmontonHeadline> & { stale?: boolean }>({ items: [], status: 'loading' });
+  const [market, setMarket] = useState<Feed<EdmontonHeadline>>({ items: [], status: 'loading' });
   const [internal, setInternal] = useState<Feed<NewsItem>>({ items: [], status: 'loading' });
 
   useEffect(() => {
     let active = true;
-    getEdmontonNews().then(({ results, stale }) => {
-      if (active) setMarket({ items: results, stale, status: 'ready' });
+    getEdmontonNews().then(({ results }) => {
+      if (active) setMarket({ items: results, status: 'ready' });
     }).catch(() => { if (active) setMarket({ items: [], status: 'error' }); });
     getNews().then(items => {
       if (active) setInternal({ items, status: 'ready' });
@@ -59,15 +63,32 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
     ? [stories[featuredIndex], ...stories.slice(0, featuredIndex), ...stories.slice(featuredIndex + 1)]
     : stories;
   const hasCarousel = !expanded && visibleStories.length > 1;
-  const move = (step: number) => {
+  const move = useCallback((step: number) => {
     const carousel = track.current;
     if (!carousel || !hasCarousel) return;
     const next = (position + step + visibleStories.length) % visibleStories.length;
-    carousel.scrollTo({ left: next * carousel.clientWidth });
-  };
+    carousel.scrollTo({
+      left: next * carousel.clientWidth,
+      behavior: Math.abs(next - position) > 1 ? 'instant' : 'auto',
+    });
+  }, [hasCarousel, position, visibleStories.length]);
+
+  const rotating = hasCarousel && !paused && !hovered && !focused && !touching;
+  useEffect(() => {
+    if (!rotating) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !reducedMotion.matches) move(1);
+    }, 7000);
+    return () => window.clearInterval(timer);
+  }, [move, rotating, tab]);
 
   return (
-    <section id="news" aria-labelledby="news-heading" className={`home-panel news-section min-w-0${expanded ? ' mt-5' : ''}`}>
+    <section id="news" aria-labelledby="news-heading" className={`home-panel news-section min-w-0${expanded ? ' mt-5' : ''}`}
+      onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true); }}
+      onPointerLeave={event => { if (event.pointerType === 'mouse') setHovered(false); }}
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
       <div className="news-heading-row">
         <h2 id="news-heading" className="home-section-title">News &amp; updates</h2>
         {!expanded && <a href="/resources/news-and-events/#news" aria-label={external ? 'View all Edmonton real estate news' : 'View all Atlas updates'} className="news-more">
@@ -89,16 +110,21 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
         </div>
         {hasCarousel && <div className="news-carousel-controls" role="group" aria-label="Browse stories">
           <button type="button" aria-label="Previous story" onClick={() => move(-1)}><ChevronLeft size={16} aria-hidden="true" /></button>
-          <span aria-live="polite">{position + 1} / {visibleStories.length}</span>
+          <span aria-live={rotating ? 'off' : 'polite'}>{position + 1} / {visibleStories.length}</span>
           <button type="button" aria-label="Next story" onClick={() => move(1)}><ChevronRight size={16} aria-hidden="true" /></button>
+          <button type="button" aria-label={paused ? 'Resume news rotation' : 'Pause news rotation'} onClick={() => setPaused(value => !value)}>
+            {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+          </button>
         </div>}
       </div>
       {status === 'loading' && <p role="status" className="py-2 text-sm text-slate-500">Loading news…</p>}
       {status === 'error' && <p role="status" className="py-2 text-sm text-slate-500">{external ? 'Edmonton headlines are unavailable.' : 'Atlas updates are unavailable.'}</p>}
       {status === 'ready' && !items.length && <p className="py-2 text-sm text-slate-500">No recent articles in this category.</p>}
-      {external && market.stale && <p className="text-xs text-slate-500">Showing previously fetched headlines.</p>}
       {visibleStories.length > 0 && <ul key={tab} ref={track}
         className={expanded ? 'news-story-grid' : 'news-story-grid news-story-grid-home'}
+        onTouchStart={hasCarousel ? () => setTouching(true) : undefined}
+        onTouchEnd={hasCarousel ? () => setTouching(false) : undefined}
+        onTouchCancel={hasCarousel ? () => setTouching(false) : undefined}
         onScroll={hasCarousel ? event => {
           const { scrollLeft, clientWidth } = event.currentTarget;
           if (clientWidth) setPosition(Math.min(visibleStories.length - 1, Math.round(scrollLeft / clientWidth)));
