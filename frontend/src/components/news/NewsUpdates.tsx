@@ -15,9 +15,9 @@ function StoryThumbnail({ src }: { src: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
-    <img src={src} alt="" loading="lazy" decoding="async" width={88} height={60}
+    <img src={src} alt="" loading="lazy" decoding="async" width={480} height={270}
       referrerPolicy="no-referrer" onError={() => setFailed(true)}
-      className="h-[60px] w-[88px] shrink-0 rounded-md object-cover" />
+      className="news-story-image" />
   );
 }
 
@@ -44,14 +44,18 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
   })) : internal.items
     .filter(item => trainingPattern.test(`${item.title} ${item.keywords || ''}`) === (tab === 'Training'))
     .map(item => ({ title: item.title, url: item.url || '/resources/news-and-events/', publisher: 'Atlas', publishedAt: item.published_at, imageUrl: undefined }));
+  const stories = items.slice(0, expanded ? (external ? 100 : 10) : 3);
+  const featuredIndex = expanded ? -1 : stories.findIndex(story => story.imageUrl);
+  const visibleStories = featuredIndex > 0
+    ? [stories[featuredIndex], ...stories.filter((_, index) => index !== featuredIndex)]
+    : stories;
 
   return (
-    <section id="news" aria-labelledby="news-heading" className={`home-panel min-w-0${expanded ? ' mt-5' : ''}`}>
+    <section id="news" aria-labelledby="news-heading" className={`home-panel news-section min-w-0${expanded ? ' mt-5' : ''}`}>
       <h2 id="news-heading" className="home-section-title">News &amp; updates</h2>
-      <div role="group" aria-label="News category" className="my-2 flex flex-wrap gap-1">
+      <div role="group" aria-label="News category" className="news-categories">
         {tabs.map(name => (
-          <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)}
-            className={`min-h-8 rounded-md px-2 text-xs font-semibold ${tab === name ? 'bg-indigo-50 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
+          <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)}>
             {name}
           </button>
         ))}
@@ -61,20 +65,20 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
         {status === 'error' && <p role="status" className="py-2 text-sm text-slate-500">{external ? 'Edmonton headlines are unavailable.' : 'Atlas updates are unavailable.'}</p>}
         {status === 'ready' && !items.length && <p className="py-2 text-sm text-slate-500">No recent articles in this category.</p>}
         {external && market.stale && <p className="text-xs text-slate-500">Showing previously fetched headlines.</p>}
-        {!!items.length && <ul className="divide-y divide-slate-200 dark:divide-slate-700">
-          {items.slice(0, expanded ? (external ? 100 : 10) : 3).map(({ title, url, publishedAt, publisher, imageUrl }, index) => {
+        {visibleStories.length > 0 && <ul className={expanded ? 'news-story-grid' : 'news-story-grid news-story-grid-home'}>
+          {visibleStories.map(({ title, url, publishedAt, publisher, imageUrl }, index) => {
             const date = publishedAt ? new Date(publishedAt) : null;
             return (
-              <li key={`${url}-${index}`}>
+              <li key={`${url}-${index}`} className={!expanded && index === 0 ? 'news-story-lead' : undefined}>
                 <a href={url} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}
-                  className="flex items-center gap-3 rounded-md px-1 py-2 text-sm leading-snug hover:bg-slate-50 dark:hover:bg-slate-800">
+                  className="news-story">
                   {imageUrl && <StoryThumbnail key={imageUrl} src={imageUrl} />}
-                  <span className="min-w-0 flex-1">
-                    <span className="flex justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="news-story-content">
+                    <span className="news-story-meta">
                       <span className="min-w-0 truncate">{publisher}</span>
                       {date && Number.isFinite(date.getTime()) && <time className="shrink-0" dateTime={date.toISOString()}>{dateFormat.format(date)}</time>}
                     </span>
-                    <span className="mt-1 line-clamp-2 font-semibold">{title}</span>
+                    <span className="news-story-title">{title}</span>
                   </span>
                 </a>
               </li>
@@ -84,7 +88,7 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
         {(!expanded || external) && (
           <a href={expanded && external ? edmontonSearch : '/resources/news-and-events/#news'}
             target={expanded && external ? '_blank' : undefined} rel={expanded && external ? 'noreferrer' : undefined}
-            className="mt-2 inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300">
+            className="news-more">
             {external ? 'View all Edmonton real estate news' : 'View all Atlas updates'}
             <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
           </a>

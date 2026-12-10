@@ -5,10 +5,11 @@ import logging
 import re
 from datetime import timedelta
 from hashlib import sha256
+from html.parser import HTMLParser
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
 from http.client import HTTPException, HTTPSConnection
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 from django.conf import settings
@@ -137,6 +138,88 @@ def rss_image(item):
     return ""
 
 
+GOOGLE_NEWS = "https://news.google.com/"
+GOOGLE_STORY_PATH = re.compile(r"^/(?:rss/articles|articles|read)/([A-Za-z0-9_-]+)/?$")
+
+
+def google_story_id(href):
+    try:
+        url = urlsplit(urljoin(GOOGLE_NEWS, href))
+    except ValueError:
+        return None
+    match = GOOGLE_STORY_PATH.fullmatch(url.path)
+    return match[1] if url.scheme == "https" and url.netloc == "news.google.com" and match else None
+
+
+def google_thumbnail_url(src):
+    try:
+        href = urljoin(GOOGLE_NEWS, src)
+        url = urlsplit(href)
+    except ValueError:
+        return ""
+    if len(href) > 2048 or url.scheme != "https" or not url.hostname or url.username is not None:
+        return ""
+    if (
+        url.hostname.endswith(".googleusercontent.com")
+        or (url.hostname == "news.google.com" and url.path.startswith("/api/attachments/"))
+        or (url.hostname in ("gstatic.com", "www.gstatic.com") and url.path.startswith("/news/"))
+        or (url.hostname in ("encrypted-tbn0.gstatic.com", "encrypted-tbn1.gstatic.com")
+            and url.path == "/images")
+    ):
+        return href
+    return ""
+
+
+class GoogleNewsThumbnails(HTMLParser):
+    """Associate an image with the story link in the same Google News article."""
+
+    def __init__(self):
+        super().__init__()
+        self.images = {}
+        self.depth = 0
+        self.story_ids = set()
+        self.image = ""
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "article":
+            if not self.depth:
+                self.story_ids.clear()
+                self.image = ""
+            self.depth += 1
+        elif self.depth and tag == "a":
+            if story := google_story_id(dict(attrs).get("href") or ""):
+                self.story_ids.add(story)
+        elif self.depth and tag == "img" and not self.image:
+            attributes = dict(attrs)
+            self.image = google_thumbnail_url(attributes.get("data-src") or attributes.get("src") or "")
+
+    def handle_endtag(self, tag):
+        if tag == "article" and self.depth:
+            self.depth -= 1
+            if not self.depth and len(self.story_ids) == 1 and self.image:
+                self.images.setdefault(next(iter(self.story_ids)), self.image)
+
+
+def add_google_thumbnails(headlines, query):
+    missing = [item for item in headlines if "image_url" not in item]
+    if not missing:
+        return
+    try:
+        body = read_feed("news.google.com", f"/search?{query}", {
+            "Accept": "text/html",
+            "Accept-Language": "en-CA,en;q=0.9",
+        })
+        parser = GoogleNewsThumbnails()
+        parser.feed(body.decode("utf-8", errors="replace"))
+        parser.close()
+    except (NewsResponseError, OSError, HTTPException, ValueError) as error:
+        logger.warning("Google News thumbnail lookup failed: %s", error)
+        return
+    for item in missing:
+        if image := parser.images.get(google_story_id(item["url"])):
+            item["image_url"] = image
+
+
 def fetch_google_headlines():
     query = urlencode({"q": "Edmonton real estate when:30d", "hl": "en-CA", "gl": "CA", "ceid": "CA:en"})
     body = read_feed("news.google.com", f"/rss/search?{query}", {"Accept": "application/rss+xml"})
@@ -172,6 +255,7 @@ def fetch_google_headlines():
         })
         if image := rss_image(item):
             headlines[-1]["image_url"] = image
+    add_google_thumbnails(headlines, query)
     return headlines
 
 
