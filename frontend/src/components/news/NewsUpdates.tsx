@@ -84,11 +84,10 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
   })) : internal.items
     .filter(item => trainingPattern.test(`${item.title} ${item.keywords || ''}`) === (tab === 'Training'))
     .map(item => ({ title: item.title, url: item.url || '/resources/news-and-events/', publisher: 'Atlas', publishedAt: item.published_at, imageUrl: undefined }));
-  const stories = items.slice(0, expanded ? (external ? 100 : 10) : 3);
-  const featuredIndex = expanded ? -1 : stories.findIndex(story => story.imageUrl);
-  const visibleStories = featuredIndex > 0
-    ? [stories[featuredIndex], ...stories.filter((_, index) => index !== featuredIndex)]
-    : stories;
+  const featuredStory = items.slice(0, 3).find(story => story.imageUrl) ?? items[0];
+  const visibleStories = expanded
+    ? items.slice(0, external ? 100 : 10)
+    : featuredStory ? [featuredStory] : [];
 
   return (
     <section id="news" aria-labelledby="news-heading" className={`home-panel news-section min-w-0${expanded ? ' mt-5' : ''}`}>
