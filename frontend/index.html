@@ -121,6 +121,36 @@
       .dark .portal-background { background-color: #142231; background-image: none; }
       .portal-background:has(.home-page) { background-color: #f7f6f2; }
       .dark .portal-background:has(.home-page) { background-color: #142231; }
+      .home-announcement {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 20px;
+        margin-bottom: 12px;
+        padding: 12px 14px;
+        border: 1px solid #2d6264;
+        border-left: 4px solid #79c9bd;
+        border-radius: 12px;
+        background: #193c40;
+        color: #fff;
+        box-shadow: 0 4px 12px rgb(15 23 42 / 0.15);
+      }
+      .home-announcement[data-urgent="true"] { border-color: #865714; border-left-color: #f8c56c; background: #55380f; }
+      .home-announcement-message { display: flex; align-items: center; flex: 1 1 18rem; min-width: 0; gap: 12px; }
+      .home-announcement-icon { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 9px; background: rgb(255 255 255 / 0.14); }
+      .home-announcement-status { display: block; color: #aee6dc; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+      .home-announcement[data-urgent="true"] .home-announcement-status { color: #ffdb9e; }
+      .home-announcement-title { display: block; font-size: 16px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+      .home-announcement-deadline { display: block; font-size: 12px; }
+      .home-announcement-actions, .home-announcement-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      .home-announcement-actions { gap: 8px 14px; }
+      .home-announcement-link { display: inline-flex; align-items: center; min-height: 36px; padding-inline: 11px; border-radius: 7px; background: #fff; color: #193c40; font-size: 13px; font-weight: 750; text-decoration: none; }
+      .home-announcement-link:hover { background: #ecf5f4; text-decoration: underline; }
+      .home-announcement-controls button { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid rgb(255 255 255 / 0.25); border-radius: 7px; background: transparent; color: inherit; }
+      .home-announcement-controls button:hover { background: rgb(255 255 255 / 0.15); }
+      .home-announcement-controls span { font-size: 12px; font-variant-numeric: tabular-nums; }
+      .home-announcement :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
       .welcome-surface {
         min-height: clamp(140px, calc(8vw + 48px), 156px);
         background: linear-gradient(90deg, rgb(21 25 26 / 0.9), rgb(21 25 26 / 0.55) 55%, rgb(21 25 26 / 0.12)),
