@@ -60,7 +60,53 @@
       h1, h2, h3, h4 { color: #101827; }
       .dark h1, .dark h2, .dark h3, .dark h4 { color: #e2e8f0; }
       html { color-scheme: light; touch-action: auto; }
-      html { scroll-padding-top: calc(var(--portal-navigation-bottom, 129px) + 16px); }
+      html { scroll-padding-top: 132px; }
+      .portal-workspace, .portal-content { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+      .portal-content > main { flex: 1; }
+      .portal-desktop-nav { display: none; }
+      @media (min-width: 768px) {
+        html { scroll-padding-top: 80px; }
+        .portal-workspace:has(.portal-desktop-nav) { display: grid; grid-template-columns: 60px minmax(0, 1fr); }
+        .portal-mobile-nav { display: none; }
+        .portal-desktop-nav {
+          display: block;
+          position: sticky;
+          top: 64px;
+          align-self: start;
+          z-index: 35;
+          width: 60px;
+          height: calc(100dvh - 64px);
+          overflow: auto;
+          background: #252a2c;
+          color: #edf2f5;
+          border-right: 1px solid rgb(255 255 255 / 0.12);
+          padding: 10px 8px;
+          box-sizing: border-box;
+        }
+        .portal-desktop-nav:focus-within { width: 240px; box-shadow: 8px 0 20px rgb(15 23 42 / 0.16); }
+        .portal-rail-group { margin-bottom: 4px; }
+        .portal-rail-row { display: flex; align-items: center; border-radius: 8px; }
+        .portal-rail-row:hover, .portal-rail-row[data-active="true"] { background: rgb(255 255 255 / 0.11); }
+        .portal-rail-row a { display: flex; flex: 1; align-items: center; min-width: 0; min-height: 42px; color: inherit; text-decoration: none; }
+        .portal-rail-icon { width: 19px; height: 19px; flex: none; margin-inline: 12px; }
+        .portal-rail-label { overflow: hidden; white-space: nowrap; font-size: 13px; font-weight: 600; }
+        .portal-rail-toggle, .portal-rail-links { display: none; }
+        .portal-desktop-nav:focus-within .portal-rail-toggle { display: grid; }
+        .portal-desktop-nav:focus-within .portal-rail-links { display: block; }
+        .portal-rail-toggle { flex: none; place-items: center; width: 38px; height: 42px; border-radius: 8px; color: inherit; }
+        .portal-rail-toggle:hover { background: rgb(255 255 255 / 0.1); }
+        .portal-rail-links { padding: 2px 4px 6px 24px; }
+        .portal-rail-links a { display: block; border-radius: 6px; color: inherit; font-size: 13px; padding: 7px 8px; text-decoration: none; }
+        .portal-rail-links a:hover, .portal-rail-links a[aria-current="page"] { background: rgb(255 255 255 / 0.11); }
+      }
+      @media (min-width: 768px) and (hover: hover) {
+        .portal-desktop-nav:hover { width: 240px; box-shadow: 8px 0 20px rgb(15 23 42 / 0.16); }
+        .portal-desktop-nav:hover .portal-rail-toggle { display: grid; }
+        .portal-desktop-nav:hover .portal-rail-links { display: block; }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .portal-desktop-nav { transition: width 160ms ease, box-shadow 160ms ease; }
+      }
       body { -webkit-font-smoothing: antialiased; font-size: 15px; line-height: 1.6; }
       .text-xs, [class*="text-[9px]"], [class*="text-[10px]"], [class*="text-[11px]"] { font-size: 12px; line-height: 1.5; }
       .uppercase { letter-spacing: 0.06em; }
@@ -94,45 +140,8 @@
       .home-panel { padding: 16px; border: 1px solid #E2E8F0; border-radius: 20px; background: #fff; box-shadow: 0 5px 18px rgb(16 24 39 / 0.035); }
       .home-page .home-panel { padding: 12px; border-radius: 14px; }
       .dark .home-panel { border-color: #30465d; background: #101827; box-shadow: none; }
-      .transaction-activity { display: grid; align-items: center; gap: 8px 16px; max-width: 56rem; }
-      .transaction-activity .home-section-title { font-size: 16px; line-height: 1.3; }
-      .transaction-activity [role="status"] { margin: 2px 0 0; }
-      .activity-metrics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; }
-      @media (min-width: 360px) { .activity-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-      @media (min-width: 768px) { .transaction-activity { grid-template-columns: auto minmax(0, 1fr); } }
-      .activity-metric {
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 3px;
-        text-align: center;
-        padding: 6px 5px;
-        border: 1px solid color-mix(in srgb, var(--metric-accent) 33%, #e5e7eb);
-        border-radius: 9px;
-        background: color-mix(in srgb, var(--metric-accent) 9%, white);
-        box-shadow: 0 1px 3px rgb(31 24 20 / 0.08);
-        transition: box-shadow 160ms ease, transform 160ms ease;
-      }
-      .activity-metric dt { display: flex; align-items: center; justify-content: center; gap: 5px; line-height: 1.25; }
-      .activity-metric dt svg { width: 13px; height: 13px; flex: none; color: color-mix(in srgb, var(--metric-accent) 65%, #161b17); }
-      .activity-metric dd { margin: 0; font-size: 18px; line-height: 1.15; }
-      .activity-metric[data-tone="sage"] { --metric-accent: #83a886; }
-      .activity-metric[data-tone="sand"] { --metric-accent: #d4ab65; }
-      .activity-metric[data-tone="plum"] { --metric-accent: #b080a2; }
-      .dark .activity-metric {
-        border-color: color-mix(in srgb, var(--metric-accent) 28%, #263549);
-        background: color-mix(in srgb, var(--metric-accent) 12%, #101827);
-        box-shadow: 0 1px 3px rgb(0 0 0 / 0.24);
-      }
-      .dark .activity-metric dt svg { color: var(--metric-accent); }
-      @media (hover: hover) {
-        .activity-metric:hover { box-shadow: 0 4px 9px rgb(31 24 20 / 0.13); }
-        .dark .activity-metric:hover { box-shadow: 0 4px 9px rgb(0 0 0 / 0.36); }
-      }
-      @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-        .activity-metric:hover { transform: translateY(-1px); }
+      @media (prefers-reduced-motion: no-preference) {
         .home-enter { animation: home-enter 240ms ease-out both; }
-        .home-enter[data-stage="activity"] { animation-delay: 50ms; }
         .home-enter[data-stage="dashboard"] { animation-delay: 100ms; }
         @keyframes home-enter {
           from { opacity: 0.85; transform: translateY(5px); }

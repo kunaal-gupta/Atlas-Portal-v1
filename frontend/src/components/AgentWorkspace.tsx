@@ -4,7 +4,12 @@ import { usePortalUser } from './auth/AuthContext';
 import { useWorkspacePreferences, validWorkspaceUrl, type ToolkitLink } from '../lib/workspace';
 
 const icons = { paragon: Home, skyslope: FileCheck2, radar: BarChart3, webforms: FileText, outlook: Mail, forms: FolderOpen };
-const toolLogos: Partial<Record<string, string>> = { outlook: '/images/toolkit/outlook.svg' };
+const toolLogos: Partial<Record<string, string>> = {
+  paragon: 'https://rae.paragonrels.com/favicon.ico',
+  radar: 'https://radarre.tech/favicon.ico',
+  skyslope: 'https://skyslope.com/favicon.ico',
+  outlook: 'https://outlook.office.com/favicon.ico',
+};
 const toolTones: Record<string, string> = {
   paragon: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
   skyslope: 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
@@ -14,6 +19,22 @@ const toolTones: Record<string, string> = {
   forms: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200',
 };
 const panel = 'home-panel min-w-0';
+
+function ToolkitIcon({ id }: { id: string }) {
+  const [logoFailed, setLogoFailed] = useState(false);
+  const Icon = icons[id as keyof typeof icons] || FileText;
+  const logo = toolLogos[id];
+  return (
+    <span data-tool-icon={id} className={`grid h-7 w-7 place-items-center rounded-lg ${toolTones[id] || toolTones.forms}`}>
+      {logo && !logoFailed
+        ? <img src={logo} alt="" width={20} height={20} referrerPolicy="no-referrer" onError={() => setLogoFailed(true)}
+          className="h-5 w-5 object-contain" />
+        : id === 'outlook'
+          ? <img src="/images/toolkit/outlook.svg" alt="" width={20} height={20} className="h-5 w-5 dark:invert" />
+          : <Icon aria-hidden="true" className="h-5 w-5" />}
+    </span>
+  );
+}
 
 export default function AgentWorkspace() {
   const user = usePortalUser();
@@ -31,9 +52,7 @@ export default function AgentWorkspace() {
       <div className="mb-2 flex items-center justify-between gap-3"><h2 id="toolkit-heading" className="home-section-title">Agent toolkit</h2><button ref={customize} type="button" onClick={editing ? closeCustomize : openCustomize} aria-expanded={editing} aria-controls="toolkit-customization" className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300"><Settings2 className="h-4 w-4" />{editing ? 'Close' : 'Customize'}</button></div>
       {!favorites.length && <p className="py-3 text-sm text-slate-500">Choose your favorite tools with Customize.</p>}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{favorites.map(tool => {
-        const Icon = icons[tool.id as keyof typeof icons] || FileText;
-        const logo = toolLogos[tool.id];
-        const content = <><span data-tool-icon={tool.id} className={`grid h-7 w-7 place-items-center rounded-lg ${toolTones[tool.id] || toolTones.forms}`}>{logo ? <img src={logo} alt="" className="h-5 w-5 dark:invert" /> : <Icon aria-hidden="true" className="h-5 w-5" />}</span><span className="text-sm font-semibold">{tool.name}</span>{!tool.href && <span className="text-xs text-indigo-700 dark:text-indigo-300">Set link</span>}{tool.id === 'skyslope' && tool.href.includes('google.com/search') && <span className="text-xs text-slate-500">Search shortcut</span>}</>;
+        const content = <><ToolkitIcon id={tool.id} /><span className="text-sm font-semibold">{tool.name}</span>{!tool.href && <span className="text-xs text-indigo-700 dark:text-indigo-300">Set link</span>}{tool.id === 'skyslope' && tool.href.includes('google.com/search') && <span className="text-xs text-slate-500">Search shortcut</span>}</>;
         const style = 'portal-interactive flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg border border-transparent px-2 py-1 text-center hover:border-slate-200 hover:bg-slate-50 dark:hover:bg-indigo-950';
         return tool.href ? <a key={tool.id} href={tool.href} target={tool.href.startsWith('/') ? undefined : '_blank'} rel="noreferrer" className={style}>{content}</a> : <button key={tool.id} type="button" onClick={openCustomize} className={style}>{content}</button>;
       })}</div>
