@@ -8,11 +8,11 @@ type WorkspaceMetrics = {
   open_support_requests: number;
 };
 
-const metrics: { key: keyof WorkspaceMetrics; label: string }[] = [
-  { key: 'saved_resources', label: 'Saved resources' },
-  { key: 'viewed_resources', label: 'Resources viewed' },
-  { key: 'completed_courses', label: 'Courses completed' },
-  { key: 'open_support_requests', label: 'Open support requests' },
+const metrics: { key: keyof WorkspaceMetrics; label: string; tone: string }[] = [
+  { key: 'saved_resources', label: 'Saved resources', tone: 'sage' },
+  { key: 'viewed_resources', label: 'Resources viewed', tone: 'sand' },
+  { key: 'completed_courses', label: 'Courses completed', tone: 'plum' },
+  { key: 'open_support_requests', label: 'Open support requests', tone: 'clay' },
 ];
 
 export default function WelcomeMetrics() {
@@ -36,7 +36,7 @@ export default function WelcomeMetrics() {
     <section id="numbers" aria-labelledby="workspace-metrics-title" className="lg:flex lg:items-center lg:gap-3">
       <h2 id="workspace-metrics-title" className="home-section-title mb-1 shrink-0 lg:mb-0">Your activity</h2>
       {error ? (
-        <div className="home-panel activity-panel flex flex-wrap items-center justify-between gap-2 text-sm">
+        <div className="home-panel flex flex-wrap items-center justify-between gap-2 text-sm">
           <p role="status">Your activity is currently unavailable.</p>
           <button type="button" className="font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
             onClick={() => { setError(false); setAttempt(value => value + 1); }}>
@@ -44,9 +44,9 @@ export default function WelcomeMetrics() {
           </button>
         </div>
       ) : data ? (
-        <dl className="home-panel activity-panel grid flex-1 grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-          {metrics.map(({ key, label }) => (
-            <div key={key} className="flex min-w-0 flex-col gap-1">
+        <dl className="activity-metrics">
+          {metrics.map(({ key, label, tone }) => (
+            <div key={key} className="activity-metric" data-tone={tone}>
               <dt className="text-xs text-slate-600 dark:text-slate-300">{label}</dt>
               <dd className="text-xl font-semibold leading-tight tabular-nums text-slate-950 dark:text-white">
                 {data[key].toLocaleString()}

@@ -194,9 +194,8 @@ function NeighbourhoodSearch({ query, records, change, choose }: {
     setHighlight(-1);
   }
 
-  return <section className="relative z-10 mt-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700" aria-labelledby="neighbourhood-search-heading"
+  return <section className="relative z-10 min-w-0 flex-1 basis-56 sm:max-w-md" aria-label="Neighbourhood lookup"
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-    <h3 id="neighbourhood-search-heading" className="mb-2 text-sm font-semibold">Neighbourhood lookup</h3>
     <form className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 focus-within:border-indigo-500 dark:border-slate-700"
       onSubmit={event => {
         event.preventDefault();
@@ -219,7 +218,7 @@ function NeighbourhoodSearch({ query, records, change, choose }: {
         }} />
       <button type="submit" disabled={!suggestions.length} className="min-h-9 rounded-md px-2 text-sm font-semibold text-indigo-700 disabled:opacity-50 dark:text-indigo-300">Search</button>
     </form>
-    {expanded && <div className="absolute inset-x-3 top-full mt-1 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+    {expanded && <div className="absolute inset-x-0 top-full mt-1 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
       <ul id="neighbourhood-suggestions" role="listbox" aria-label="Neighbourhood suggestions" className="max-h-64 overflow-y-auto">
         {suggestions.map((record, index) => <li id={`neighbourhood-suggestion-${index}`} key={neighbourhoodKey(record)}
           role="option" aria-selected={index === active}
@@ -338,13 +337,15 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
           </button>
         </div>
       </div>
-      <NeighbourhoodSearch query={query} records={filtered} change={value => changeFilter(setQuery, value)}
-        choose={record => { selectNeighbourhood(neighbourhoodKey(record)); setMode('map'); }} />
-      <button type="button" aria-haspopup="dialog" onClick={() => filterDialog.current?.showModal()}
-        className={`mt-3 inline-flex min-h-10 items-center gap-2 border border-slate-200 dark:border-slate-700 ${controls}`}>
-        <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
-        {filterTitle}
-      </button>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <NeighbourhoodSearch query={query} records={filtered} change={value => changeFilter(setQuery, value)}
+          choose={record => { selectNeighbourhood(neighbourhoodKey(record)); setMode('map'); }} />
+        <button type="button" aria-haspopup="dialog" onClick={() => filterDialog.current?.showModal()}
+          className={`inline-flex min-h-10 items-center gap-2 border border-slate-200 dark:border-slate-700 ${controls}`}>
+          <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+          {filterTitle}
+        </button>
+      </div>
       <dialog ref={filterDialog} aria-labelledby={filterHeading}
         className="fixed bottom-auto left-1/2 right-auto top-1/2 !m-0 -translate-x-1/2 -translate-y-1/2 max-h-[84dvh] w-[calc(100%_-_1.5rem)] max-w-2xl overflow-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/55 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
         <header className="sticky top-0 z-10 border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
