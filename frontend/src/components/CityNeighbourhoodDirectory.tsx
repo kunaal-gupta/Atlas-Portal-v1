@@ -403,7 +403,7 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
           selectNeighbourhood(''); setEnabled([]); setPermitYear(''); setComparison([]); setCompare(false); setComparisonMessage('');
         }}>Reset settings</button>
       </details>
-      <div className={`mt-3 grid min-w-0 gap-4 ${mode === 'list' ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ''}`}>
+      <div className={`mt-3 grid min-w-0 gap-4 ${compare ? "xl:grid-cols-[minmax(0,1fr)_360px]" : "xl:grid-cols-[minmax(0,1fr)_300px]"}`}>
         <div className="min-w-0">
           {error ? (
             <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
@@ -445,7 +445,7 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
           </> : <p className="text-sm text-slate-500">No neighbourhoods match your search.</p>)}
         </div>
         {selectedRecord && <NeighbourhoodRecordDialog key={`${selectedRecord.kind}:${selectedRecord.id}`} {...selectedRecord} close={() => setSelectedRecord(null)} />}
-        <MapDataPreview title="Neighbourhood preview" fitParent={mode === 'list'}>
+        <MapDataPreview title="Neighbourhood preview" fitParent>
           {compare && <NeighbourhoodComparison records={comparedRecords} selected={selected} choose={selectNeighbourhood}
             remove={key => {
               if (key === selected) selectNeighbourhood('');
