@@ -247,7 +247,8 @@ rolling 30-day archive of the headlines the providers return. Imports deduplicat
 articles, remove expired rows, and retain recent rows during upstream outages.
 Atlas uses the RSS image URL when available. For other stories it checks the
 Google News search page and matches its thumbnails by Google story ID. Stories
-without a usable source image display a labeled illustration.
+without a usable source image display a labeled stock photo from the local
+[photo library](frontend/public/images/news-stock/CREDITS.md).
 
 Run `python manage.py migrate` and `python manage.py sync_edmonton_news` from
 `backend/` to populate the archive. The portal refreshes the feed on demand
