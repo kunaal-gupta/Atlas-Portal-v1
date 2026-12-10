@@ -18,7 +18,18 @@ const controls = 'rounded-md px-3 py-2 text-sm font-semibold hover:bg-slate-100 
 const currentYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Edmonton', year: 'numeric' }).format());
 const source = 'https://data.edmonton.ca/d/65fr-66s6';
 
-function LocalActivity({ name, openRecord }: { name: string; openRecord: (kind: NeighbourhoodRecordKind, id: number) => void }) {
+type OpenRecord = (kind: NeighbourhoodRecordKind, id: number) => void;
+
+const neighbourhoodFields = {
+  'Neighbourhood number': (record: CityNeighbourhood) => record.number,
+  'Civic ward': (record: CityNeighbourhood) => record.ward,
+  'Planning district': (record: CityNeighbourhood) => record.district,
+  'Effective start': (record: CityNeighbourhood) => record.start_date.slice(0, 10),
+  'Effective end': (record: CityNeighbourhood) => record.end_date.slice(0, 10),
+  'Description': (record: CityNeighbourhood) => record.description,
+};
+
+function LocalActivity({ name, openRecord }: { name: string; openRecord: OpenRecord }) {
   const [result, setResult] = useState<NeighbourhoodResearch>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -28,7 +39,13 @@ function LocalActivity({ name, openRecord }: { name: string; openRecord: (kind: 
     return () => request.abort();
   }, [name]);
 
-  if (failed) return <p className="mt-3 text-sm text-slate-500" role="status">Neighbourhood activity could not be loaded.</p>;
+  return <NeighbourhoodActivityDetails name={name} result={failed ? null : result} openRecord={openRecord} />;
+}
+
+function NeighbourhoodActivityDetails({ name, result, openRecord }: {
+  name: string; result: NeighbourhoodResearch | null | undefined; openRecord: OpenRecord;
+}) {
+  if (result === null) return <p className="mt-3 text-sm text-slate-500" role="status">Neighbourhood activity could not be loaded.</p>;
   if (!result) return <p className="mt-3 flex items-center gap-2 text-sm text-slate-500" role="status">
     <LoaderCircle aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />Loading neighbourhood activity…
   </p>;
@@ -104,9 +121,12 @@ function LocalActivity({ name, openRecord }: { name: string; openRecord: (kind: 
   </div>;
 }
 
-function NeighbourhoodComparison({ records, selected, remove, choose }: {
+function NeighbourhoodComparison({ id, records, selected, remove, choose, openRecord }: {
+  id: string; openRecord: OpenRecord;
   records: CityNeighbourhood[]; selected: string; remove: (key: string) => void; choose: (key: string) => void;
 }) {
+  const [showDetails, setShowDetails] = useState(false);
+  const detailsId = useId();
   const [results, setResults] = useState<Record<string, NeighbourhoodResearch | null>>({});
   const loaded = useRef(new Set<string>());
   useEffect(() => {
@@ -126,7 +146,7 @@ function NeighbourhoodComparison({ records, selected, remove, choose }: {
     return () => request.abort();
   }, [records]);
 
-  return <section aria-label="Compare neighbourhoods" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
+  return <section id={id} aria-label="Compare neighbourhoods" className="mt-4 space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
     <h4 className="text-sm font-semibold">Compare neighbourhoods</h4>
     {!records.length && <p className="text-sm text-slate-500 dark:text-slate-400">Select up to {comparisonLimit} neighbourhoods to compare.</p>}
     {!!records.length && <>
@@ -146,10 +166,14 @@ function NeighbourhoodComparison({ records, selected, remove, choose }: {
         : <div tabIndex={0} role="region" aria-label="Neighbourhood comparison table" className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800"><tr>
-              <th scope="col" className="p-2">Activity</th>
+              <th scope="col" className="p-2">Detail</th>
               {records.map(record => <th scope="col" key={neighbourhoodKey(record)} className="min-w-24 p-2 text-right">{neighbourhoodName(record)}</th>)}
             </tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+              {Object.entries(neighbourhoodFields).map(([label, value]) => <tr key={label}>
+                <th scope="row" className="p-2 font-medium">{label}</th>
+                {records.map(record => <td key={neighbourhoodKey(record)} className="min-w-32 break-words p-2 align-top">{value(record) || '—'}</td>)}
+              </tr>)}
               {(['Average residential assessment', 'Assessment records'] as const).map(label => <tr key={label}>
                 <th scope="row" className="p-2 font-medium">{label}</th>
                 {records.map(record => {
@@ -162,8 +186,8 @@ function NeighbourhoodComparison({ records, selected, remove, choose }: {
                     : data === undefined ? <span aria-label="Loading">…</span> : <span aria-label="Unavailable">—</span>}</td>;
                 })}
               </tr>)}
-              {(['building', 'development', 'historic', 'renewal', 'requests'] as const).map(layer => <tr key={layer}>
-                <th scope="row" className="p-2 font-medium">{layer === 'requests' ? '311 requests (90 days)' : neighbourhoodLayers[layer].label}</th>
+              {(['building', 'development', 'historic', 'renewal', 'zoning', 'overlays', 'requests'] as const).map(layer => <tr key={layer}>
+                <th scope="row" className="p-2 font-medium">{layer === 'requests' ? '311 requests' : layer === 'zoning' ? 'Zoning bylaws' : layer === 'overlays' ? 'Zoning overlays' : neighbourhoodLayers[layer].label}</th>
                 {records.map(record => {
                   const key = neighbourhoodKey(record);
                   const data = results[key];
@@ -175,6 +199,21 @@ function NeighbourhoodComparison({ records, selected, remove, choose }: {
             </tbody>
           </table>
         </div>}
+      {records.length > 1 && <>
+        <button type="button" className={controls} aria-expanded={showDetails} aria-controls={detailsId}
+          onClick={() => setShowDetails(value => !value)}>{showDetails ? 'Hide full details' : 'Show full details'}</button>
+        <div id={detailsId} hidden={!showDetails}>
+          {showDetails && <div className="grid gap-4 md:grid-cols-2">
+            {records.map(record => {
+              const key = neighbourhoodKey(record);
+              return <section key={key} className="min-w-0 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                <h5 className="font-semibold">{neighbourhoodName(record)}</h5>
+                <NeighbourhoodActivityDetails name={record.name || neighbourhoodName(record)} result={results[key]} openRecord={openRecord} />
+              </section>;
+            })}
+          </div>}
+        </div>
+      </>}
     </>}
   </section>;
 }
@@ -327,11 +366,10 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
   }, [compare, filtered, comparedRecords]);
   const activeRecord = (compare ? mapRecords : filtered).find(record => neighbourhoodKey(record) === selected);
   const start = page * pageSize;
-  const fields = activeRecord ? [
-    ['Neighbourhood number', activeRecord.number], ['Civic ward', activeRecord.ward],
-    ['Planning district', activeRecord.district], ['Effective start', activeRecord.start_date.slice(0, 10)],
-    ['Effective end', activeRecord.end_date.slice(0, 10)],
-  ] : [];
+  const comparisonId = useId();
+  const fields = activeRecord ? Object.entries(neighbourhoodFields)
+    .filter(([label]) => label !== 'Description')
+    .map(([label, value]) => [label, value(activeRecord)]) : [];
 
   return (
     <section className="home-panel mt-4 min-w-0" aria-labelledby="city-neighbourhood-directory">
@@ -510,13 +548,13 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
         </div>
         {selectedRecord && <NeighbourhoodRecordDialog key={`${selectedRecord.kind}:${selectedRecord.id}`} {...selectedRecord} close={() => setSelectedRecord(null)} />}
         <MapDataPreview title="Neighbourhood preview" fitParent>
-          {compare && <NeighbourhoodComparison records={comparedRecords} selected={selected} choose={selectNeighbourhood}
-            remove={key => {
-              if (key === selected) selectNeighbourhood('');
-              setComparison(current => current.filter(item => item !== key));
-              setComparisonMessage('');
-            }} />}
-          {compare && comparisonMessage && <p role="status" className="text-sm text-slate-500 dark:text-slate-400">{comparisonMessage}</p>}
+          {compare && <div className="space-y-1">
+            <p className="text-sm">Select up to {comparisonLimit} neighbourhoods from the map or list.</p>
+            <a href={`#${comparisonId}`} className="text-sm font-semibold text-indigo-700 underline dark:text-indigo-300">
+              View comparison ({comparedRecords.length})
+            </a>
+            {comparisonMessage && <p role="status" className="text-sm text-slate-500 dark:text-slate-400">{comparisonMessage}</p>}
+          </div>}
           {activity && <section aria-label="Selected activity" className="space-y-2 border-b border-slate-200 pb-3 dark:border-slate-700">
             <div className="flex items-center justify-between gap-2">
               <h4 className="font-semibold">{neighbourhoodLayers[activity.layer].label}</h4>
@@ -537,7 +575,7 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
               )}
             </dl>
           </section>}
-          {activeRecord ? <section aria-label="Selected neighbourhood">
+          {activeRecord && !compare ? <section aria-label="Selected neighbourhood">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <h4 ref={previewHeading} tabIndex={-1} className="break-words font-semibold">{neighbourhoodName(activeRecord)}</h4>
               <button type="button" className={controls} onClick={() => selectFromPreview('')}>Back to neighbourhoods</button>
@@ -571,6 +609,12 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
           </section>}
         </MapDataPreview>
       </div>
+      {compare && <NeighbourhoodComparison id={comparisonId} openRecord={openRecord} records={comparedRecords} selected={selected} choose={selectNeighbourhood}
+        remove={key => {
+          if (key === selected) selectNeighbourhood('');
+          setComparison(current => current.filter(item => item !== key));
+          setComparisonMessage('');
+        }} />}
       <a href={source} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300">City of Edmonton neighbourhood dataset</a>
     </section>
   );
