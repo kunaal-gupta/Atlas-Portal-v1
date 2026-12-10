@@ -1,5 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getEdmontonNews, getNews, type EdmontonHeadline } from '../../api/news';
 import DevelopmentWatch from '../DevelopmentWatch';
 import type { NewsItem } from '../../types';
@@ -11,13 +11,54 @@ const dateFormat = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'nume
 
 type Feed<T> = { items: T[]; status: 'loading' | 'ready' | 'error' };
 
-function StoryThumbnail({ src }: { src: string }) {
+function StoryIllustration({ storyKey }: { storyKey: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const context = canvas.current?.getContext('2d');
+    if (!context) return;
+    const seed = Array.from(storyKey).reduce((hash, character) => Math.imul(hash ^ character.charCodeAt(0), 16777619), 2166136261) >>> 0;
+    const hue = [22, 44, 155, 177, 208, 278][seed % 6];
+    const sky = context.createLinearGradient(0, 0, 480, 270);
+    sky.addColorStop(0, `hsl(${hue} 38% 24%)`);
+    sky.addColorStop(1, `hsl(${hue} 35% 46%)`);
+    context.fillStyle = sky;
+    context.fillRect(0, 0, 480, 270);
+
+    context.fillStyle = `hsl(${hue} 51% 81%)`;
+    context.beginPath();
+    context.arc(110 + (seed % 230), 78, 26 + (seed % 17), 0, Math.PI * 2);
+    context.fill();
+
+    for (let column = 0; column < 8; column++) {
+      const height = 48 + ((seed >>> (column * 3)) % 119);
+      const left = column * 64;
+      context.fillStyle = `hsl(${hue} 28% ${18 + (column % 3) * 8}%)`;
+      context.fillRect(left, 270 - height, 54, height);
+      context.fillStyle = `hsl(${hue} 25% 72%)`;
+      for (let top = 282 - height; top < 259; top += 22) {
+        context.fillRect(left + 11, top, 7, 9);
+        context.fillRect(left + 34, top, 7, 9);
+      }
+    }
+  }, [storyKey]);
+
+  return <span className="news-story-art">
+    <canvas ref={canvas} width={480} height={270} aria-hidden="true" />
+    <span className="news-story-art-label">Illustration</span>
+  </span>;
+}
+
+function StoryThumbnail({ src, storyKey }: { src?: string; storyKey: string }) {
   const [failed, setFailed] = useState(false);
-  if (failed) return null;
+  if (!src || failed) {
+    return <span className="news-story-image"><StoryIllustration storyKey={storyKey} /></span>;
+  }
   return (
-    <img src={src} alt="" loading="lazy" decoding="async" width={480} height={270}
-      referrerPolicy="no-referrer" onError={() => setFailed(true)}
-      className="news-story-image" />
+    <span className="news-story-image">
+      <img src={src} alt="" loading="lazy" decoding="async" width={480} height={270}
+        referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+    </span>
   );
 }
 
@@ -72,7 +113,7 @@ export default function NewsUpdates({ expanded = false }: { expanded?: boolean }
               <li key={`${url}-${index}`} className={!expanded && index === 0 ? 'news-story-lead' : undefined}>
                 <a href={url} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}
                   className="news-story">
-                  {imageUrl && <StoryThumbnail key={imageUrl} src={imageUrl} />}
+                  <StoryThumbnail key={imageUrl} src={imageUrl} storyKey={`${url}:${title}`} />
                   <span className="news-story-content">
                     <span className="news-story-meta">
                       <span className="min-w-0 truncate">{publisher}</span>

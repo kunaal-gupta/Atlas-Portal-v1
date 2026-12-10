@@ -243,6 +243,7 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
   const [mode, setMode] = useState<'map' | 'list'>('map');
   const [query, setQuery] = useState('');
   const filterDialog = useRef<HTMLDialogElement>(null);
+  const previewHeading = useRef<HTMLHeadingElement>(null);
   const filterHeading = useId();
   const filterTitle = mode === 'map' ? 'Filters and map settings' : 'Filters';
   const [historical, setHistorical] = useState(false);
@@ -301,6 +302,12 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
       && [record.name, record.display_name, record.number, record.ward, record.district].some(value => value.toLocaleLowerCase('en-CA').includes(term))
     ));
   }, [data, query, historical, ward, district]);
+  const previewRecords = useMemo(() => [...filtered].sort((left, right) =>
+    neighbourhoodName(left).localeCompare(neighbourhoodName(right), 'en-CA')), [filtered]);
+  const selectFromPreview = (key: string) => {
+    selectNeighbourhood(key);
+    requestAnimationFrame(() => previewHeading.current?.focus());
+  };
   const comparedRecords = useMemo(() => comparison.flatMap(key => {
     const record = data?.find(item => neighbourhoodKey(item) === key);
     return record ? [record] : [];
@@ -488,7 +495,8 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
           </section>}
           {activeRecord ? <section aria-label="Selected neighbourhood">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h4 className="break-words font-semibold">{neighbourhoodName(activeRecord)}</h4>
+              <h4 ref={previewHeading} tabIndex={-1} className="break-words font-semibold">{neighbourhoodName(activeRecord)}</h4>
+              <button type="button" className={controls} onClick={() => selectFromPreview('')}>All neighbourhoods</button>
               {mode === 'list' && activeRecord.boundary && <button type="button" className={controls} onClick={() => setMode('map')}>Show boundary</button>}
             </div>
             <dl className="mt-2 divide-y divide-slate-100 text-sm dark:divide-slate-700">
@@ -499,9 +507,21 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
             </dl>
             {activeRecord.description && <p className="mt-2 text-sm leading-relaxed">{activeRecord.description}</p>}
             <LocalActivity key={selected} name={activeRecord.name || neighbourhoodName(activeRecord)} openRecord={openRecord} />
-          </section> : !activity && <p className="text-sm text-slate-500 dark:text-slate-400">
-            Select a neighbourhood to see its boundary details and local activity.
-          </p>}
+          </section> : !activity && data && <section aria-label="Neighbourhood list">
+            <h4 ref={previewHeading} tabIndex={-1} className="mb-1 text-sm font-semibold">Neighbourhoods</h4>
+            {previewRecords.length > 0 ? (
+              <ul className="max-h-[22rem] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-700 xl:max-h-none xl:overflow-visible">
+                {previewRecords.map(record => {
+                  const key = neighbourhoodKey(record);
+                  return <li key={key}>
+                    <button type="button" className={`w-full text-left ${controls}`} onClick={() => selectFromPreview(key)}>
+                      {neighbourhoodName(record)}
+                    </button>
+                  </li>;
+                })}
+              </ul>
+            ) : <p className="text-sm text-slate-500 dark:text-slate-400">No neighbourhoods match your filters.</p>}
+          </section>}
         </MapDataPreview>
       </div>
       <a href={source} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300">City of Edmonton neighbourhood dataset</a>
