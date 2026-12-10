@@ -1,5 +1,5 @@
 import { Columns2, List, LoaderCircle, Map, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { getNeighbourhoods, neighbourhoodKey, neighbourhoodName, type CityNeighbourhood } from '../api/cityData';
 
 import { getNeighbourhoodResearch, type NeighbourhoodResearch } from '../api/propertyIntelligence';
@@ -243,6 +243,9 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
   const [attempt, setAttempt] = useState(0);
   const [mode, setMode] = useState<'map' | 'list'>('map');
   const [query, setQuery] = useState('');
+  const filterDialog = useRef<HTMLDialogElement>(null);
+  const filterHeading = useId();
+  const filterTitle = mode === 'map' ? 'Filters and map settings' : 'Filters';
   const [historical, setHistorical] = useState(false);
   const [ward, setWard] = useState('');
   const [district, setDistrict] = useState('');
@@ -337,12 +340,17 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
       </div>
       <NeighbourhoodSearch query={query} records={filtered} change={value => changeFilter(setQuery, value)}
         choose={record => { selectNeighbourhood(neighbourhoodKey(record)); setMode('map'); }} />
-      <details className="mt-3 rounded-lg border border-slate-200 px-3 dark:border-slate-700">
-        <summary className="min-h-10 cursor-pointer py-2 text-sm font-semibold">
-          <SlidersHorizontal aria-hidden="true" className="mr-2 inline h-4 w-4 align-text-bottom" />
-          {mode === 'map' ? 'Filters and map settings' : 'Filters'}
-        </summary>
-        <div className="grid items-start gap-x-6 sm:grid-cols-2 xl:grid-cols-4">
+      <button type="button" aria-haspopup="dialog" onClick={() => filterDialog.current?.showModal()}
+        className={`mt-3 inline-flex min-h-10 items-center gap-2 border border-slate-200 dark:border-slate-700 ${controls}`}>
+        <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+        {filterTitle}
+      </button>
+      <dialog ref={filterDialog} aria-labelledby={filterHeading}
+        className="fixed bottom-auto left-1/2 right-auto top-1/2 !m-0 -translate-x-1/2 -translate-y-1/2 max-h-[84dvh] w-[calc(100%_-_1.5rem)] max-w-2xl overflow-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/55 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
+          <h3 id={filterHeading} className="text-base font-semibold">{filterTitle}</h3>
+        </header>
+        <div className="grid items-start gap-x-6 px-4 py-1 sm:grid-cols-2">
           <details open className="py-3"><summary className="cursor-pointer text-sm font-semibold">Data selection</summary>
             <div className="mt-3 space-y-2 text-xs">
               {([['ward', 'Civic ward', ward, setWard], ['district', 'Planning district', district, setDistrict]] as const).map(([field, label, value, setter]) => (
@@ -398,11 +406,15 @@ export default function CityNeighbourhoodDirectory({ title = 'Edmonton neighbour
             </details>
           </>}
         </div>
-        <button type="button" className="min-h-10 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => {
-          setQuery(''); setWard(''); setDistrict(''); setHistorical(false); setOptions(boundaryDefaults); setPage(0);
-          selectNeighbourhood(''); setEnabled([]); setPermitYear(''); setComparison([]); setCompare(false); setComparisonMessage('');
-        }}>Reset settings</button>
-      </details>
+        <footer className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-2 dark:border-slate-700 dark:bg-slate-900">
+          <button type="button" className="min-h-10 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300" onClick={() => {
+            setQuery(''); setWard(''); setDistrict(''); setHistorical(false); setOptions(boundaryDefaults); setPage(0);
+            selectNeighbourhood(''); setEnabled([]); setPermitYear(''); setComparison([]); setCompare(false); setComparisonMessage('');
+          }}>Reset settings</button>
+          <button type="button" onClick={() => filterDialog.current?.close()}
+            className="min-h-10 rounded-md bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700">Done</button>
+        </footer>
+      </dialog>
       <div className={`mt-3 grid min-w-0 gap-4 ${compare ? "xl:grid-cols-[minmax(0,1fr)_360px]" : "xl:grid-cols-[minmax(0,1fr)_300px]"}`}>
         <div className="min-w-0">
           {error ? (
