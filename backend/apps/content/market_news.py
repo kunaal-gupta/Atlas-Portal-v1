@@ -1,18 +1,25 @@
-"""Edmonton headlines from APITube and Google News RSS, with a shared cache per Django worker."""
+"""Refresh Edmonton real estate headlines and retain a rolling 30-day archive."""
 
 import json
 import logging
 import re
+from datetime import timedelta
+from hashlib import sha256
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
 from http.client import HTTPException, HTTPSConnection
 from urllib.parse import urlencode, urlsplit
+from urllib.request import Request, urlopen
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import transaction
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .models import EdmontonHeadline
 from .permissions import HasPortalAccess
 
 logger = logging.getLogger(__name__)
@@ -28,11 +35,20 @@ MARKET_TERMS = re.compile(
     r"homes|realtors?|property (?:sales|prices|market))\b",
     re.IGNORECASE,
 )
-CACHE_KEY = "atlas:edmonton-market-news:v2"
+CACHE_KEY = "atlas:edmonton-market-news:v3"
+RETENTION = timedelta(days=30)
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 
 def read_feed(host, path, headers):
+    if host == "news.google.com":
+        # Use the environment's HTTPS proxy settings for the public feed.
+        with urlopen(Request(f"https://{host}{path}", headers=headers), timeout=4) as response:
+            body = response.read(MAX_RESPONSE_BYTES + 1)
+        if len(body) > MAX_RESPONSE_BYTES:
+            raise NewsResponseError("Response exceeded the size limit")
+        return body
+
     connection = HTTPSConnection(host, timeout=4)
     try:
         connection.request("GET", path, headers=headers)
@@ -103,6 +119,24 @@ class FeedTreeBuilder(ElementTree.TreeBuilder):
         raise NewsResponseError("Unexpected XML document type")
 
 
+def rss_image(item):
+    media = "{http://search.yahoo.com/mrss/}"
+    for node in item.iter():
+        if node.tag in (media + "thumbnail", media + "content"):
+            if node.get("medium") not in (None, "image"):
+                continue
+        elif node.tag != "enclosure" or not node.get("type", "").startswith("image/"):
+            continue
+        href = node.get("url", "").strip()
+        try:
+            url = urlsplit(href)
+        except ValueError:
+            continue
+        if len(href) <= 2048 and url.scheme == "https" and url.hostname and url.username is None:
+            return href
+    return ""
+
+
 def fetch_google_headlines():
     query = urlencode({"q": "Edmonton real estate when:30d", "hl": "en-CA", "gl": "CA", "ceid": "CA:en"})
     body = read_feed("news.google.com", f"/rss/search?{query}", {"Accept": "application/rss+xml"})
@@ -136,50 +170,83 @@ def fetch_google_headlines():
             "publisher": publisher or "Google News",
             "published_at": date.isoformat() if date else None,
         })
-        if len(headlines) >= 10:
-            break
+        if image := rss_image(item):
+            headlines[-1]["image_url"] = image
     return headlines
 
 
 def refresh_headlines():
+    try:
+        google = fetch_google_headlines()
+        if google:
+            return google
+    except (NewsResponseError, OSError, HTTPException, ValueError, ElementTree.ParseError) as error:
+        logger.warning("Google News Edmonton refresh failed: %s", error)
+        google = None
     if settings.APITUBE_API_KEY:
         try:
-            headlines = fetch_headlines(settings.APITUBE_API_KEY)
-            if headlines:
-                return headlines
-        except NewsResponseError as error:
-            logger.warning("APITube Edmonton news refresh failed: %s", error)
-        except (OSError, HTTPException, ValueError) as error:
-            logger.warning("APITube Edmonton news refresh failed: %s", type(error).__name__)
-    try:
-        return fetch_google_headlines()
-    except NewsResponseError as error:
-        logger.warning("Google News Edmonton refresh failed: %s", error)
-    except (OSError, HTTPException, ValueError, ElementTree.ParseError) as error:
-        logger.warning("Google News Edmonton refresh failed: %s", type(error).__name__)
-    return None
+            return fetch_headlines(settings.APITUBE_API_KEY) or google
+        except (NewsResponseError, OSError, HTTPException, ValueError) as error:
+            logger.warning("APITube Edmonton news refresh failed: %s", type(error).__name__
+                           if not isinstance(error, NewsResponseError) else error)
+    return google
+
+
+def current_headlines():
+    rows = EdmontonHeadline.objects.filter(published_at__gte=timezone.now() - RETENTION)
+    return [
+        {
+            "title": row.title, "url": row.url, "publisher": row.publisher,
+            "published_at": row.source_timestamp,
+            **({"image_url": row.image_url} if row.image_url else {}),
+        }
+        for row in rows[:100]
+    ]
+
+
+@transaction.atomic
+def store_headlines(headlines):
+    now = timezone.now()
+    cutoff = now - RETENTION
+    count = 0
+    for item in headlines:
+        timestamp = item["published_at"]
+        try:
+            published_at = parse_datetime(timestamp) if timestamp else None
+        except (OverflowError, ValueError):
+            continue
+        if published_at is None or timezone.is_naive(published_at) or not cutoff <= published_at <= now:
+            continue
+        if len(item["url"]) > 2048 or len(timestamp) > 64:
+            continue
+        url = urlsplit(item["url"])
+        identity = sha256(f"{url.netloc.lower()}{url.path.rstrip('/') or url.query}".encode()).hexdigest()
+        EdmontonHeadline.objects.update_or_create(identity=identity, defaults={
+            "title": item["title"], "url": item["url"], "publisher": item["publisher"],
+            "published_at": published_at, "source_timestamp": timestamp,
+            **({"image_url": item["image_url"]} if item.get("image_url") else {}),
+        })
+        count += 1
+    EdmontonHeadline.objects.filter(published_at__lt=cutoff).delete()
+    return count
 
 
 class EdmontonNewsView(APIView):
     permission_classes = [HasPortalAccess]
 
     def get(self, request):
-        headlines = cache.get(CACHE_KEY)
-        if headlines is not None:
-            return Response({"results": headlines, "stale": False})
+        fresh = cache.get(CACHE_KEY)
+        if fresh is not None:
+            return Response({"results": current_headlines(), "stale": False})
 
-        # One worker refresh at a time. Keep a short cooldown after upstream failures.
+        # Limit upstream work even when multiple requests arrive during an outage.
         if cache.add(CACHE_KEY + ":refresh", True, timeout=300):
             headlines = refresh_headlines()
-            if headlines:
-                cache.set(CACHE_KEY + ":stale", headlines, timeout=86400)
-                cache.set(CACHE_KEY, headlines, timeout=21600)
-                return Response({"results": headlines, "stale": False})
+            if headlines is not None:
+                store_headlines(headlines)
+                cache.set(CACHE_KEY, True, timeout=21600 if headlines else 900)
+                return Response({"results": current_headlines(), "stale": False})
 
-        stale = cache.get(CACHE_KEY + ":stale")
-        if stale is not None:
-            return Response({"results": stale, "stale": True})
-        if headlines == []:
-            cache.set(CACHE_KEY, [], timeout=900)
-            return Response({"results": [], "stale": False})
+        if stored := current_headlines():
+            return Response({"results": stored, "stale": True})
         return Response({"detail": "Edmonton news is temporarily unavailable."}, status=503)

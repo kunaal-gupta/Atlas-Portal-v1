@@ -71,7 +71,7 @@ function HomePage() {
   return (
     <div className="home-page mx-auto max-w-[1500px] px-4 pb-5 pt-3 sm:px-6 lg:px-8">
       <AnnouncementBar />
-      <section aria-label="Welcome" className="welcome-surface flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+      <section aria-label="Welcome" className="welcome-surface home-enter flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
         <h1 className="min-w-0 break-words">
           Welcome back{firstName ? `, ${firstName}` : ' to Atlas'}.
         </h1>
@@ -82,7 +82,7 @@ function HomePage() {
           <a href="/the-numbers/market/" className="home-quick-link"><BarChart3 aria-hidden="true" className="h-4 w-4" />Market</a>
         </div>
       </section>
-      <div className="mt-3"><WelcomeMetrics /></div>
+      <div className="home-enter mt-3" data-stage="activity"><WelcomeMetrics /></div>
       <HomeDashboard />
       <CityNeighbourhoodDirectory title="Neighbourhood Intelligence" />
     </div>
