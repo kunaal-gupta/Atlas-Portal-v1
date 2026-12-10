@@ -1,4 +1,4 @@
-import { BarChart3, CalendarDays, LayoutGrid, LoaderCircle, Users } from 'lucide-react';
+import { BarChart3, LoaderCircle, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getSession, type PortalUser } from './api/auth';
 import { AuthContext, usePortalUser } from './components/auth/AuthContext';
@@ -75,8 +75,6 @@ function HomePage() {
           Welcome back{firstName ? `, ${firstName}` : ' to Atlas'}.
         </h1>
         <div className="flex flex-wrap gap-2" aria-label="Quick actions">
-          <a href="#agent-toolkit" className="home-quick-link home-quick-link-primary"><LayoutGrid aria-hidden="true" className="h-4 w-4" />Agent toolkit</a>
-          <a href="/resources/calendar/" className="home-quick-link"><CalendarDays aria-hidden="true" className="h-4 w-4" />Calendar</a>
           <a href="/the-numbers/agent/" className="home-quick-link"><Users aria-hidden="true" className="h-4 w-4" />Agent directory</a>
           <a href="/the-numbers/market/" className="home-quick-link"><BarChart3 aria-hidden="true" className="h-4 w-4" />Market</a>
         </div>
