@@ -8,28 +8,37 @@ const panel = 'calculator-card min-w-0 rounded-xl border border-slate-200 bg-whi
 const inputStyle = 'calculator-input mt-1 h-10 w-full min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-800';
 const CompactCalculatorContext = createContext(false);
 
-function CalculatorResult({ title, children }: { title: string; children: ReactNode }) {
+function CalculatorViews({ title, form, children }: { title: string; form: ReactNode; children: ReactNode }) {
   const compact = useContext(CompactCalculatorContext);
+  const [view, setView] = useState<'initial' | 'result' | 'edit'>('initial');
   const resultPanel = useRef<HTMLElement>(null);
-  const [result, setResult] = useState<ReactNode>(null);
-  const id = useId();
+  const calculateButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (result !== null) resultPanel.current?.focus();
-  }, [result]);
+    if (view === 'result') resultPanel.current?.focus();
+    if (view === 'edit') calculateButton.current?.focus();
+  }, [view]);
 
-  if (!compact) return children;
+  if (!compact) return <>{form}{children}</>;
   return (
-    <div>
-      <div className="calculator-result-actions">
-        <button type="button" aria-controls={id} className="calculator-submit" onClick={() => setResult(children)}>
-          Calculate
-        </button>
+    <>
+      <div className="min-w-0" hidden={view === 'result'}>
+        {form}
+        <div className="calculator-result-actions">
+          <button ref={calculateButton} type="button" className="calculator-submit" onClick={() => setView('result')}>
+            Calculate
+          </button>
+        </div>
       </div>
-      <section id={id} ref={resultPanel} aria-label={title} tabIndex={-1} hidden={result === null} className="calculator-inline-result">
-        {result}
-      </section>
-    </div>
+      {view === 'result' && (
+        <section ref={resultPanel} aria-label={title} tabIndex={-1} className="min-w-0">
+          <button type="button" className="mb-2 rounded-lg px-2 py-2 text-sm font-semibold text-indigo-700 dark:text-indigo-300" onClick={() => setView('edit')}>
+            Edit inputs
+          </button>
+          {children}
+        </section>
+      )}
+    </>
   );
 }
 
@@ -84,31 +93,32 @@ function MortgageCalculator({ compact = false }: { compact?: boolean }) {
   const amortizationSchedule = result && <details className={panel}><summary className="cursor-pointer text-lg font-semibold">Year-by-year amortization schedule ({result.years.length} years)</summary><div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-slate-500">Amounts in CAD. Final year may contain fewer payments.</p><button type="button" onClick={() => exportSchedule(result!.years)} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300"><Download className="h-4 w-4" />Download CSV</button></div><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm"><thead className="border-b border-slate-200 text-xs text-slate-500"><tr>{['Year', 'Opening balance', 'Principal', 'Interest', 'Payments', 'Closing balance'].map(label => <th key={label} className="px-2 py-2 font-medium">{label}</th>)}</tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-700">{result.years.map(row => <tr key={row.year}><td className="px-2 py-2">{row.year}</td>{[row.opening, row.principal, row.interest, row.payments, row.closing].map((value, index) => <td key={index} className="whitespace-nowrap px-2 py-2 tabular-nums">{money(value)}</td>)}</tr>)}</tbody></table></div></details>;
   return <div className="space-y-4 calculator-mortgage">
     <div className="calculator-mortgage-columns grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-      <div className={panel}>
-        <div className="mb-4 flex items-center justify-between gap-2"><h2 className="text-xl font-semibold">Mortgage assumptions</h2><button type="button" onClick={() => setInput(mortgageDefaults)} className="rounded-lg px-2 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">Reset</button></div>
-        <fieldset className="min-w-0"><legend className="mb-3 text-sm font-semibold text-indigo-700 dark:text-indigo-300">Purchase & financing</legend><div className="calculator-field-grid grid gap-4 sm:grid-cols-2">{field('price', 'Purchase price ($)')}{field('downPayment', 'Down payment ($)')}<NumberField label="Down payment (%)" value={input.price > 0 ? Math.round(input.downPayment / input.price * 10000) / 100 : 0} onChange={value => set('downPayment', input.price * value / 100)} max={100} />{field('rate', 'Annual interest rate (%)')}<NumberField label="Amortization (years)" value={input.amortizationYears} min={1} max={50} onChange={value => set('amortizationYears', value)} /><NumberField label="Mortgage term (years)" value={input.termYears} min={1 / 12} max={input.amortizationYears} onChange={value => set('termYears', value)} /></div></fieldset>
-        {compact
-          ? <details className="calculator-disclosure"><summary>Payment options</summary>{paymentFields}</details>
-          :         <fieldset className="min-w-0 mt-5 border-t border-slate-100 pt-4 dark:border-slate-700"><legend className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Payment options</legend>{paymentFields}</fieldset>}
-        <details className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-700 calculator-ownership" open={!compact}><summary className="cursor-pointer text-sm font-semibold">Ownership costs</summary><div className="mt-3 grid gap-4 sm:grid-cols-2">{field('propertyTaxAnnual', 'Annual property tax ($)')}{field('homeInsuranceAnnual', 'Annual home insurance ($)')}{field('condoMonthly', 'Monthly condo fees ($)')}{field('utilitiesMonthly', 'Monthly utilities ($)')}</div></details>
-      </div>
-      <CalculatorResult title="Mortgage result">
-      <section aria-labelledby="mortgage-result-heading" className={`${panel} lg:sticky lg:top-40`}>
-        <h2 id="mortgage-result-heading" className="text-xl font-semibold">Your mortgage estimate</h2>
-        {error ? <p role="alert" className="mt-4 rounded-lg border border-slate-300 p-3 text-sm">{error}</p> : result && <>
-          <div className="calculator-payment my-4 rounded-lg bg-indigo-50 p-4 dark:bg-indigo-950"><p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">{input.frequency.replaceAll('-', ' ')} mortgage payment</p><p data-mortgage-payment className="mt-1 text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">{money(result.scheduledPayment)}</p><p className="mt-1 text-xs text-slate-500">Includes {money(result.extraPayment)} extra per payment.</p></div>
-          <dl className="divide-y divide-slate-100 dark:divide-slate-700"><Row label="Mortgage principal" value={money(result.principal)} /><Row label="Average monthly mortgage" value={money(result.monthlyMortgage)} /><Row label="Other monthly ownership costs" value={money(result.monthlyCosts)} /><Row label="Estimated monthly total" value={money(result.monthlyTotal)} strong />{!compact && longTermResults}</dl>
-          {compact ? (
-            <details className="calculator-disclosure">
-              <summary>Term and payoff details</summary>
-              <dl>{longTermResults}</dl>
-              {estimateNote}
-            </details>
-          ) : estimateNote}
-        </>}
-      </section>
-      {compact && amortizationSchedule}
-      </CalculatorResult>
+      <CalculatorViews title="Mortgage result" form={
+        <div className={panel}>
+          <div className="mb-4 flex items-center justify-between gap-2"><h2 className="text-xl font-semibold">Mortgage assumptions</h2><button type="button" onClick={() => setInput(mortgageDefaults)} className="rounded-lg px-2 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">Reset</button></div>
+          <fieldset className="min-w-0"><legend className="mb-3 text-sm font-semibold text-indigo-700 dark:text-indigo-300">Purchase & financing</legend><div className="calculator-field-grid grid gap-4 sm:grid-cols-2">{field('price', 'Purchase price ($)')}{field('downPayment', 'Down payment ($)')}<NumberField label="Down payment (%)" value={input.price > 0 ? Math.round(input.downPayment / input.price * 10000) / 100 : 0} onChange={value => set('downPayment', input.price * value / 100)} max={100} />{field('rate', 'Annual interest rate (%)')}<NumberField label="Amortization (years)" value={input.amortizationYears} min={1} max={50} onChange={value => set('amortizationYears', value)} /><NumberField label="Mortgage term (years)" value={input.termYears} min={1 / 12} max={input.amortizationYears} onChange={value => set('termYears', value)} /></div></fieldset>
+          {compact
+            ? <details className="calculator-disclosure"><summary>Payment options</summary>{paymentFields}</details>
+            :         <fieldset className="min-w-0 mt-5 border-t border-slate-100 pt-4 dark:border-slate-700"><legend className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Payment options</legend>{paymentFields}</fieldset>}
+          <details className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-700 calculator-ownership" open={!compact}><summary className="cursor-pointer text-sm font-semibold">Ownership costs</summary><div className="mt-3 grid gap-4 sm:grid-cols-2">{field('propertyTaxAnnual', 'Annual property tax ($)')}{field('homeInsuranceAnnual', 'Annual home insurance ($)')}{field('condoMonthly', 'Monthly condo fees ($)')}{field('utilitiesMonthly', 'Monthly utilities ($)')}</div></details>
+        </div>
+      }>
+        <section aria-labelledby="mortgage-result-heading" className={`${panel} lg:sticky lg:top-40`}>
+          <h2 id="mortgage-result-heading" className="text-xl font-semibold">Your mortgage estimate</h2>
+          {error ? <p role="alert" className="mt-4 rounded-lg border border-slate-300 p-3 text-sm">{error}</p> : result && <>
+            <div className="calculator-payment my-4 rounded-lg bg-indigo-50 p-4 dark:bg-indigo-950"><p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">{input.frequency.replaceAll('-', ' ')} mortgage payment</p><p data-mortgage-payment className="mt-1 text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">{money(result.scheduledPayment)}</p><p className="mt-1 text-xs text-slate-500">Includes {money(result.extraPayment)} extra per payment.</p></div>
+            <dl className="divide-y divide-slate-100 dark:divide-slate-700"><Row label="Mortgage principal" value={money(result.principal)} /><Row label="Average monthly mortgage" value={money(result.monthlyMortgage)} /><Row label="Other monthly ownership costs" value={money(result.monthlyCosts)} /><Row label="Estimated monthly total" value={money(result.monthlyTotal)} strong />{!compact && longTermResults}</dl>
+            {compact ? (
+              <details className="calculator-disclosure">
+                <summary>Term and payoff details</summary>
+                <dl>{longTermResults}</dl>
+                {estimateNote}
+              </details>
+            ) : estimateNote}
+          </>}
+        </section>
+        {compact && amortizationSchedule}
+      </CalculatorViews>
     </div>
     {!compact && amortizationSchedule}
   </div>;
@@ -120,20 +130,21 @@ function CommissionCalculator() {
   try { result = calculateCommission(input); } catch (reason) { error = reason instanceof Error ? reason.message : 'Review your inputs.'; }
   const field = (key: keyof CommissionInput, label: string) => <NumberField label={label} value={input[key] as number} onChange={value => set(key, value)} />;
   return <div className="calculator-form-layout grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-    <div className={panel}><div className="mb-4 flex items-center justify-between gap-2"><h2 className="text-xl font-semibold">Commission assumptions</h2><button type="button" onClick={() => setInput(commissionDefaults)} className="rounded-lg px-2 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">Reset</button></div>
-      <p className="mb-4 text-xs leading-5 text-slate-500">Rates below are editable examples, not prescribed brokerage fees. Total commission covers both sides of the transaction.</p>
-      <div className="grid gap-4 sm:grid-cols-2">{field('salePrice', 'Sale price ($)')}<label className="text-sm font-medium">Commission structure<select aria-label="Commission structure" value={input.mode} onChange={event => set('mode', event.target.value as CommissionInput['mode'])} className={inputStyle}><option value="tiered">Tiered percentage</option><option value="flat">Flat percentage</option></select></label>{input.mode === 'flat' ? field('flatRate', 'Total commission (%)') : <>{field('threshold', 'First-tier price threshold ($)')}{field('firstRate', 'Rate on first tier (%)')}{field('remainingRate', 'Rate on remaining price (%)')}</>}{field('taxRate', 'GST / HST on commission (%)')}{field('listingShare', 'Listing side share (%)')}<label className="text-sm font-medium">Agent side<select aria-label="Agent side" value={input.agentSide} onChange={event => set('agentSide', event.target.value as CommissionInput['agentSide'])} className={inputStyle}><option value="listing">Listing agent</option><option value="buyer">Buyer agent</option></select></label></div>
-      <fieldset className="min-w-0 mt-5 border-t border-slate-100 pt-4 dark:border-slate-700"><legend className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Agent & brokerage split</legend><p className="mb-3 text-xs text-slate-500">Referral is deducted from your side first, then the agent/brokerage split is applied. Fixed fees and expenses follow.</p><div className="grid gap-4 sm:grid-cols-2">{field('agentShare', 'Agent share after referral (%)')}{field('referralRate', 'Referral on selected side (%)')}{field('brokerageFee', 'Additional brokerage fee ($)')}{field('agentExpenses', 'Agent expenses ($)')}</div></fieldset>
-      <fieldset className="min-w-0 mt-5 border-t border-slate-100 pt-4 dark:border-slate-700"><legend className="mb-3 text-sm font-semibold text-indigo-700 dark:text-indigo-300">Seller proceeds</legend><div className="grid gap-4 sm:grid-cols-2">{field('mortgagePayoff', 'Mortgage payoff ($)')}{field('closingCosts', 'Other seller closing costs ($)')}</div></fieldset>
-    </div>
-    <CalculatorResult title="Commission result">
-    <section aria-labelledby="commission-result-heading" className={`${panel} lg:sticky lg:top-40`}><h2 id="commission-result-heading" className="text-xl font-semibold">Commission breakdown</h2>{error ? <p role="alert" className="mt-4 rounded-lg border border-slate-300 p-3 text-sm">{error}</p> : result && <>
-      <div className="my-4 rounded-lg bg-indigo-50 p-4 dark:bg-indigo-950"><p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">Total commission before GST / HST</p><p data-total-commission className="mt-1 text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">{money(result.commission)}</p><p className="mt-1 text-xs text-slate-500">Effective commission rate: {result.effectiveRate.toFixed(2)}%</p></div>
-      <dl className="divide-y divide-slate-100 dark:divide-slate-700">{input.mode === 'tiered' && <><Row label="First-tier commission" value={money(result.firstTier)} /><Row label="Remaining-tier commission" value={money(result.remainingTier)} /></>}<Row label="GST / HST on commission" value={money(result.tax)} /><Row label="Seller commission cost incl. tax" value={money(result.sellerCommissionCost)} strong /><Row label="Listing side before tax" value={money(result.listingGross)} /><Row label="Buyer side before tax" value={money(result.buyerGross)} /><Row label="Referral from selected side" value={money(result.referral)} /><Row label="Brokerage percentage share" value={money(result.brokerageShare)} /><Row label="Agent share before fixed costs" value={money(result.agentGross)} /><Row label="Additional fees & agent expenses" value={money(input.brokerageFee + input.agentExpenses)} /><Row label="Agent net before income tax" value={money(result.agentNet)} strong /><Row label="Estimated seller net proceeds" value={money(result.sellerNet)} strong /></dl>
-      {(result.agentNet < 0 || result.sellerNet < 0) && <p role="status" className="mt-3 rounded-lg border border-slate-300 p-3 text-sm">The entered costs exceed proceeds for at least one party. Review the negative balance.</p>}
-      <p className="mt-4 text-xs leading-5 text-slate-500">GST / HST is shown separately from agent earnings. Income tax, input tax credits, taxes on additional fees, lender penalties, and unentered closing costs are excluded. Confirm the fee agreement and applicable tax treatment.</p>
-    </>}</section>
-    </CalculatorResult>
+    <CalculatorViews title="Commission result" form={
+      <div className={panel}><div className="mb-4 flex items-center justify-between gap-2"><h2 className="text-xl font-semibold">Commission assumptions</h2><button type="button" onClick={() => setInput(commissionDefaults)} className="rounded-lg px-2 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">Reset</button></div>
+        <p className="mb-4 text-xs leading-5 text-slate-500">Rates below are editable examples, not prescribed brokerage fees. Total commission covers both sides of the transaction.</p>
+        <div className="grid gap-4 sm:grid-cols-2">{field('salePrice', 'Sale price ($)')}<label className="text-sm font-medium">Commission structure<select aria-label="Commission structure" value={input.mode} onChange={event => set('mode', event.target.value as CommissionInput['mode'])} className={inputStyle}><option value="tiered">Tiered percentage</option><option value="flat">Flat percentage</option></select></label>{input.mode === 'flat' ? field('flatRate', 'Total commission (%)') : <>{field('threshold', 'First-tier price threshold ($)')}{field('firstRate', 'Rate on first tier (%)')}{field('remainingRate', 'Rate on remaining price (%)')}</>}{field('taxRate', 'GST / HST on commission (%)')}{field('listingShare', 'Listing side share (%)')}<label className="text-sm font-medium">Agent side<select aria-label="Agent side" value={input.agentSide} onChange={event => set('agentSide', event.target.value as CommissionInput['agentSide'])} className={inputStyle}><option value="listing">Listing agent</option><option value="buyer">Buyer agent</option></select></label></div>
+        <fieldset className="min-w-0 mt-5 border-t border-slate-100 pt-4 dark:border-slate-700"><legend className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Agent & brokerage split</legend><p className="mb-3 text-xs text-slate-500">Referral is deducted from your side first, then the agent/brokerage split is applied. Fixed fees and expenses follow.</p><div className="grid gap-4 sm:grid-cols-2">{field('agentShare', 'Agent share after referral (%)')}{field('referralRate', 'Referral on selected side (%)')}{field('brokerageFee', 'Additional brokerage fee ($)')}{field('agentExpenses', 'Agent expenses ($)')}</div></fieldset>
+        <fieldset className="min-w-0 mt-5 border-t border-slate-100 pt-4 dark:border-slate-700"><legend className="mb-3 text-sm font-semibold text-indigo-700 dark:text-indigo-300">Seller proceeds</legend><div className="grid gap-4 sm:grid-cols-2">{field('mortgagePayoff', 'Mortgage payoff ($)')}{field('closingCosts', 'Other seller closing costs ($)')}</div></fieldset>
+      </div>
+    }>
+      <section aria-labelledby="commission-result-heading" className={`${panel} lg:sticky lg:top-40`}><h2 id="commission-result-heading" className="text-xl font-semibold">Commission breakdown</h2>{error ? <p role="alert" className="mt-4 rounded-lg border border-slate-300 p-3 text-sm">{error}</p> : result && <>
+        <div className="my-4 rounded-lg bg-indigo-50 p-4 dark:bg-indigo-950"><p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">Total commission before GST / HST</p><p data-total-commission className="mt-1 text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">{money(result.commission)}</p><p className="mt-1 text-xs text-slate-500">Effective commission rate: {result.effectiveRate.toFixed(2)}%</p></div>
+        <dl className="divide-y divide-slate-100 dark:divide-slate-700">{input.mode === 'tiered' && <><Row label="First-tier commission" value={money(result.firstTier)} /><Row label="Remaining-tier commission" value={money(result.remainingTier)} /></>}<Row label="GST / HST on commission" value={money(result.tax)} /><Row label="Seller commission cost incl. tax" value={money(result.sellerCommissionCost)} strong /><Row label="Listing side before tax" value={money(result.listingGross)} /><Row label="Buyer side before tax" value={money(result.buyerGross)} /><Row label="Referral from selected side" value={money(result.referral)} /><Row label="Brokerage percentage share" value={money(result.brokerageShare)} /><Row label="Agent share before fixed costs" value={money(result.agentGross)} /><Row label="Additional fees & agent expenses" value={money(input.brokerageFee + input.agentExpenses)} /><Row label="Agent net before income tax" value={money(result.agentNet)} strong /><Row label="Estimated seller net proceeds" value={money(result.sellerNet)} strong /></dl>
+        {(result.agentNet < 0 || result.sellerNet < 0) && <p role="status" className="mt-3 rounded-lg border border-slate-300 p-3 text-sm">The entered costs exceed proceeds for at least one party. Review the negative balance.</p>}
+        <p className="mt-4 text-xs leading-5 text-slate-500">GST / HST is shown separately from agent earnings. Income tax, input tax credits, taxes on additional fees, lender penalties, and unentered closing costs are excluded. Confirm the fee agreement and applicable tax treatment.</p>
+      </>}</section>
+    </CalculatorViews>
   </div>;
 }
 type Estimate = { result: string; rows?: { label: string; value: string }[]; note?: string };
@@ -151,24 +162,25 @@ function EstimatePanel({ title, label, calculate, children }: {
 
   return (
     <div className="calculator-form-layout grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-      <section className={panel}>
-        <h2 className="mb-4 text-xl font-semibold">{title}</h2>
-        <div className="grid gap-4 sm:grid-cols-2">{children}</div>
-      </section>
-      <CalculatorResult title={label}>
-      <section aria-label={label} className={panel}>
-        {error ? <p role="alert" className="text-sm">{error}</p> : estimate && <>
-          <div className="rounded-lg bg-indigo-50 p-4 dark:bg-indigo-950">
-            <h2 className="text-sm font-semibold text-indigo-800 dark:text-indigo-200">{label}</h2>
-            <p className="mt-1 text-3xl font-bold tabular-nums [overflow-wrap:anywhere]">{estimate.result}</p>
-          </div>
-          {estimate.rows && <dl className="mt-3 divide-y divide-slate-100 dark:divide-slate-700">
-            {estimate.rows.map(row => <Row key={row.label} {...row} />)}
-          </dl>}
-          {estimate.note && <p className="mt-3 text-xs leading-5 text-slate-600 dark:text-slate-300">{estimate.note}</p>}
-        </>}
-      </section>
-      </CalculatorResult>
+      <CalculatorViews title={label} form={
+        <section className={panel}>
+          <h2 className="mb-4 text-xl font-semibold">{title}</h2>
+          <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+        </section>
+      }>
+        <section aria-label={label} className={panel}>
+          {error ? <p role="alert" className="text-sm">{error}</p> : estimate && <>
+            <div className="rounded-lg bg-indigo-50 p-4 dark:bg-indigo-950">
+              <h2 className="text-sm font-semibold text-indigo-800 dark:text-indigo-200">{label}</h2>
+              <p className="mt-1 text-3xl font-bold tabular-nums [overflow-wrap:anywhere]">{estimate.result}</p>
+            </div>
+            {estimate.rows && <dl className="mt-3 divide-y divide-slate-100 dark:divide-slate-700">
+              {estimate.rows.map(row => <Row key={row.label} {...row} />)}
+            </dl>}
+            {estimate.note && <p className="mt-3 text-xs leading-5 text-slate-600 dark:text-slate-300">{estimate.note}</p>}
+          </>}
+        </section>
+      </CalculatorViews>
     </div>
   );
 }
