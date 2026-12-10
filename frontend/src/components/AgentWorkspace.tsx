@@ -12,6 +12,8 @@ const toolLogos: Partial<Record<string, string>> = {
   buildbase: '/images/toolkit/buildbase.webp',
   mozaic: '/images/toolkit/mozaic.webp',
   realtor: '/images/toolkit/realtor.webp',
+  'new-home-experts': '/images/toolkit/mozaic.webp',
+  omologo: '/images/toolkit/omologo.webp',
 };
 const toolTones: Record<string, string> = {
   paragon: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',

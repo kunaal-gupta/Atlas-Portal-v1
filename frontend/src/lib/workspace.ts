@@ -14,6 +14,8 @@ export const defaultTools: ToolkitLink[] = [
   { id: 'buildbase', name: 'BuildBase', href: 'https://rohit.beta.mybuildbase.com/login', favorite: true },
   { id: 'mozaic', name: 'Mozaic Realty', href: 'https://mozaicrealty.ca/', favorite: true },
   { id: 'realtor', name: 'REALTOR.ca', href: 'https://www.realtor.ca/', favorite: true },
+  { id: 'new-home-experts', name: 'New Home Experts', href: 'https://newhomeexperts.ca/', favorite: true },
+  { id: 'omologo', name: 'Omologo Market Flow', href: 'https://omologo-market-flow.base44.app/listings', favorite: true },
 ];
 const eventName = 'atlas-workspace-change';
 const memory = new Map<string, WorkspacePreferences>();
