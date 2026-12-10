@@ -32,11 +32,13 @@ function tooltip(title: string, details: (string | null | undefined)[]) {
   return element;
 }
 
+const neighbourhoodColour = '#475569';
+
 function boundaryStyle(record: CityNeighbourhood, options: BoundaryStyle, selected: boolean): L.PathOptions {
   const category = options.colourBy === 'ward' ? record.ward : options.colourBy === 'district' ? record.district : '';
   const tone = [...category].reduce((hash, character) => (hash * 31 + character.charCodeAt(0)) | 0, 0);
   return {
-    color: selected ? '#123752' : '#f8fbfc', dashArray: undefined, weight: selected ? Math.max(options.stroke, 3) : options.stroke,
+    color: selected ? '#123752' : neighbourhoodColour, dashArray: undefined, weight: selected ? Math.max(options.stroke, 3) : options.stroke,
     fillColor: category ? `hsl(${Math.abs(tone) % 360}, 58%, 46%)` : options.colour,
     fillOpacity: selected ? Math.max(options.opacity / 100, .62) : options.opacity / 100,
   };
@@ -119,8 +121,12 @@ export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, war
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const wardRecords = ward ? boundaryRecords.filter(record => record.ward === ward) : boundaryRecords;
-    const districtRecords = !ward && district ? boundaryRecords.filter(record => record.district === district) : wardRecords;
+    if (!ward && !district) {
+      fittedWard.current = '';
+      return;
+    }
+    const wardRecords = ward ? boundaryRecords.filter(record => record.ward === ward) : [];
+    const districtRecords = ward ? wardRecords : boundaryRecords.filter(record => record.district === district);
     const overlays = L.layerGroup().addTo(map);
     const outline = { pane: 'geographic-outlines', interactive: false, fill: false } as const;
 
@@ -271,8 +277,9 @@ export default function NeighbourhoodBoundaryMap({ records, boundaryRecords, war
       {children}
     </div>
     <div role="group" aria-label="Boundary legend" className="neighbourhood-boundary-legend">
-      <span><i aria-hidden="true" style={{ borderColor: civicWardColour }} />Civic ward</span>
-      <span><i aria-hidden="true" style={{ borderColor: planningDistrictColour, borderTopStyle: 'dotted' }} />Planning district</span>
+      <span><i aria-hidden="true" style={{ borderColor: neighbourhoodColour }} />Neighbourhood boundary</span>
+      {ward && <span><i aria-hidden="true" style={{ borderColor: civicWardColour }} />Civic ward</span>}
+      {(ward || district) && <span><i aria-hidden="true" style={{ borderColor: planningDistrictColour, borderTopStyle: 'dotted' }} />Planning district</span>}
     </div>
     <div role="status" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
       {loading && <span>Updating activity in view…</span>}
