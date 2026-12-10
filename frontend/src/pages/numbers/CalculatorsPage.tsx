@@ -231,9 +231,9 @@ const calculatorTabs = [
   { id: 'down-payment', label: 'Down payment', icon: House, View: DownPaymentCalculator },
 ] as const;
 
-export default function CalculatorsPage({ onHome = false }: { onHome?: boolean }) {
+export default function CalculatorsPage({ compact = false }: { compact?: boolean }) {
   const embedded = useContext(CategorySectionContext);
-  const Heading = embedded || onHome ? 'h2' : 'h1';
+  const Heading = embedded ? 'h2' : 'h1';
   const [selected, setSelected] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('calculator');
     const index = calculatorTabs.findIndex(item => item.id === requested);
@@ -243,11 +243,11 @@ export default function CalculatorsPage({ onHome = false }: { onHome?: boolean }
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
 
   return (
-    <section aria-labelledby={`${id}-heading`} className={onHome ? 'home-panel calculator-embed mt-4 min-w-0' : 'mx-auto max-w-[1400px] px-5 py-6 lg:px-10'}>
-      <header className={onHome ? 'calculator-embed-heading' : 'mb-5'}>
-        <Heading id={`${id}-heading`} className={onHome ? 'home-section-title' : `${embedded ? 'text-2xl' : 'text-3xl'} font-bold tracking-tight`}>Real estate calculators</Heading>
-        {!onHome && <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Compare purchase, financing, and selling costs. Calculations run in your browser.</p>}
-      </header>
+    <section aria-labelledby={compact ? undefined : `${id}-heading`} className={compact ? 'calculator-embed' : 'mx-auto max-w-[1400px] px-5 py-6 lg:px-10'}>
+      {!compact && <header className="mb-5">
+        <Heading id={`${id}-heading`} className={`${embedded ? 'text-2xl' : 'text-3xl'} font-bold tracking-tight`}>Real estate calculators</Heading>
+        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Compare purchase, financing, and selling costs. Calculations run in your browser.</p>
+      </header>}
       <div role="tablist" aria-label="Calculator type" className="mb-5 flex flex-wrap gap-2" onKeyDown={event => {
         const count = calculatorTabs.length;
         let next: number;
@@ -272,7 +272,7 @@ export default function CalculatorsPage({ onHome = false }: { onHome?: boolean }
       </div>
       {calculatorTabs.map(({ id: name, View }, index) => (
         <div key={name} role="tabpanel" id={`${id}-${name}-panel`} aria-labelledby={`${id}-${name}-tab`} hidden={selected !== index}>
-          <View compact={onHome} />
+          <View compact={compact} />
         </div>
       ))}
       <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-slate-500">

@@ -277,7 +277,41 @@
       .news-story-grid-home .news-story-content { padding: 7px 9px; }
       .news-story-grid-home .news-story-title { font-size: 14px; }
       .news-story-grid-home .news-story-summary { -webkit-line-clamp: 1; }
-      .calculator-embed-heading { margin-bottom: 8px; }
+      .home-calculator-preview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+      .home-calculator-preview-heading { display: flex; align-items: center; gap: 10px; }
+      .home-calculator-preview-heading p { margin: 0; font-size: 13px; color: #526872; }
+      .home-calculator-preview-icon { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 9px; background: #e3f2eb; color: #215b50; }
+      .home-calculator-open { min-height: 40px; padding: 6px 15px; border: 0; border-radius: 8px; background: #215b50; color: #fff; font-weight: 700; cursor: pointer; }
+      .home-calculator-open:hover { background: #19493f; }
+      html.calculator-drawer-open { overflow: hidden; }
+      .home-calculator-drawer {
+        box-sizing: border-box;
+        position: fixed;
+        inset: 0 0 0 auto;
+        margin: 0;
+        padding: 0;
+        width: min(100%, max(45vw, 480px));
+        max-width: none;
+        height: 100dvh;
+        max-height: none;
+        overflow: auto;
+        overscroll-behavior: contain;
+        border: 0;
+        border-left: 1px solid #dce6e4;
+        background: #fff;
+        color: #172c35;
+        box-shadow: -12px 0 32px rgb(15 23 42 / 0.2);
+      }
+      .home-calculator-drawer::backdrop { background: rgb(12 27 32 / 0.5); }
+      .home-calculator-drawer-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-bottom: 1px solid #dce6e4; background: #fff; font-size: 17px; font-weight: 750; }
+      .home-calculator-drawer-header button { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid #dce6e4; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+      .home-calculator-drawer-header button:hover { background: #edf5f2; }
+      .dark .home-calculator-preview-heading p { color: #b3c5cf; }
+      .dark .home-calculator-drawer, .dark .home-calculator-drawer-header { background: #101827; color: #e2e8f0; border-color: #344959; }
+      .dark .home-calculator-drawer-header button { border-color: #344959; }
+      .dark .home-calculator-drawer-header button:hover { background: #263b4c; }
+      .calculator-embed { container-type: inline-size; padding: 12px; }
+      .calculator-embed .calculator-card { position: static; }
       .calculator-embed [role="tablist"] { margin-bottom: 10px; gap: 5px; }
       .calculator-embed [role="tab"] { min-height: 36px; padding: 5px 9px; font-size: 13px; }
       .calculator-embed .calculator-card { padding: 10px 12px; }
@@ -294,11 +328,11 @@
       .dark .calculator-embed :is(.calculator-disclosure, .calculator-ownership) { border-color: #344959; }
       .calculator-embed .calculator-disclosure > summary { cursor: pointer; font-size: 13px; font-weight: 650; }
       .calculator-embed .calculator-disclosure > .calculator-field-grid { margin-top: 8px; }
-      @media (min-width: 480px) { .calculator-embed .calculator-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-      @media (min-width: 850px) { .calculator-embed .calculator-mortgage-columns { grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); } }
-      @media (min-width: 1200px) { .calculator-embed .calculator-field-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+      @container (min-width: 430px) { .calculator-embed .calculator-field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      @container (min-width: 800px) { .calculator-embed .calculator-mortgage-columns { grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); } }
+      @container (min-width: 950px) { .calculator-embed .calculator-field-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
       .welcome-surface {
-        min-height: clamp(140px, calc(8vw + 48px), 156px);
+        min-height: clamp(192px, calc(10vw + 108px), 224px);
         background: linear-gradient(90deg, rgb(21 25 26 / 0.9), rgb(21 25 26 / 0.55) 55%, rgb(21 25 26 / 0.12)),
           #292d2e url('/images/atlas-architecture.webp') center 54% / cover no-repeat;
         border: 1px solid #363b3d;
