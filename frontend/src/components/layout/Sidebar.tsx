@@ -43,6 +43,9 @@ export default function Sidebar({ groups }: { groups: NavigationGroup[] }) {
   return <>
     <nav ref={desktop} className="portal-desktop-nav" aria-label="Resource categories"
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpenGroup(null); }}
+      onPointerLeave={event => {
+        if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) setOpenGroup(null);
+      }}
       onKeyDown={event => {
         if (event.key !== 'Escape' || !openGroup) return;
         desktop.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus();
@@ -54,12 +57,18 @@ export default function Sidebar({ groups }: { groups: NavigationGroup[] }) {
         const overview = categoryPath(group);
         const submenuId = `portal-category-${index}`;
         return <div key={group.name} className="portal-rail-group">
-          <div className="portal-rail-row" data-active={activeGroup === group}>
-            <a href={overview} aria-current={path === overview ? 'page' : undefined}>
+          <div className="portal-rail-row" data-active={activeGroup === group}
+            onPointerEnter={event => {
+              if (event.pointerType === 'mouse' && !document.activeElement?.closest('.portal-rail-links')) {
+                setOpenGroup(group.name);
+              }
+            }}>
+            <a href={overview} aria-current={path === overview ? 'page' : undefined}
+              onFocus={() => setOpenGroup(group.name)}>
               <Icon aria-hidden="true" className="portal-rail-icon" />
               <span className="portal-rail-label">{group.name}</span>
             </a>
-            <button type="button" className="portal-rail-toggle" aria-label={`Show ${group.name} pages`}
+            <button type="button" className="portal-rail-toggle" aria-label={`Toggle ${group.name} pages`}
               aria-expanded={expanded} aria-controls={expanded ? submenuId : undefined}
               onClick={() => setOpenGroup(expanded ? null : group.name)}>
               <ChevronDown aria-hidden="true" size={15} className={expanded ? 'rotate-180' : undefined} />

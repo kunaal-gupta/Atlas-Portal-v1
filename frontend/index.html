@@ -66,7 +66,7 @@
       .portal-desktop-nav { display: none; }
       @media (min-width: 768px) {
         html { scroll-padding-top: 80px; }
-        .portal-workspace:has(.portal-desktop-nav) { display: grid; grid-template-columns: 60px minmax(0, 1fr); }
+        .portal-workspace:has(.portal-desktop-nav) { display: grid; grid-template-columns: 68px minmax(0, 1fr); }
         .portal-mobile-nav { display: none; }
         .portal-desktop-nav {
           display: block;
@@ -74,7 +74,7 @@
           top: 64px;
           align-self: start;
           z-index: 35;
-          width: 60px;
+          width: 68px;
           height: calc(100dvh - 64px);
           overflow: auto;
           background: #252a2c;
@@ -87,13 +87,13 @@
         .portal-rail-group { margin-bottom: 4px; }
         .portal-rail-row { display: flex; align-items: center; border-radius: 8px; }
         .portal-rail-row:hover, .portal-rail-row[data-active="true"] { background: rgb(255 255 255 / 0.11); }
-        .portal-rail-row a { display: flex; flex: 1; align-items: center; min-width: 0; min-height: 42px; color: inherit; text-decoration: none; }
-        .portal-rail-icon { width: 19px; height: 19px; flex: none; margin-inline: 12px; }
+        .portal-rail-row a { display: flex; flex: 1; align-items: center; min-width: 0; min-height: 50px; color: inherit; text-decoration: none; }
+        .portal-rail-icon { width: 26px; height: 26px; flex: none; margin-inline: 12px; }
         .portal-rail-label { overflow: hidden; white-space: nowrap; font-size: 13px; font-weight: 600; }
         .portal-rail-toggle, .portal-rail-links { display: none; }
         .portal-desktop-nav:focus-within .portal-rail-toggle { display: grid; }
         .portal-desktop-nav:focus-within .portal-rail-links { display: block; }
-        .portal-rail-toggle { flex: none; place-items: center; width: 38px; height: 42px; border-radius: 8px; color: inherit; }
+        .portal-rail-toggle { flex: none; place-items: center; width: 38px; height: 50px; border-radius: 8px; color: inherit; }
         .portal-rail-toggle:hover { background: rgb(255 255 255 / 0.1); }
         .portal-rail-links { padding: 2px 4px 6px 24px; }
         .portal-rail-links a { display: block; border-radius: 6px; color: inherit; font-size: 13px; padding: 7px 8px; text-decoration: none; }
